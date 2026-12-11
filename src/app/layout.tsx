@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 import "./globals.css";
+import SiteHeader from "@/components/SiteHeader";
 
 /* Sleek pass (2026-11-11): one geometric family throughout — Manrope —
  * replacing the rounded Baloo 2 / Nunito pairing. Display and body share
@@ -69,7 +70,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${display.variable} ${sans.variable} font-sans`}>{children}</body>
+      <body className={`${display.variable} ${sans.variable} font-sans`}>
+        <SiteHeader />
+        {children}
+      </body>
     </html>
   );
 }

@@ -309,7 +309,7 @@ export default function TripClient({ slug }: { slug: string }) {
       </header>
 
       {/* ------- Sticky glass tab bar (desktop) ------- */}
-      <nav className="sticky top-3 z-20 mt-4 hidden sm:block">
+      <nav className="sticky top-[4.25rem] z-20 mt-4 hidden sm:block">
         <div className="glass grid grid-cols-5 gap-1 rounded-full p-1.5 text-center">{tabs}</div>
       </nav>
 
