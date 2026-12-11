@@ -24,6 +24,10 @@ export interface ScheduleItem {
   time?: string; // HH:MM (24h) or free text
   location?: string;
   notes?: string;
+  /** Booking link carried by items added from the activities strip
+   *  (the affiliate-tracked Viator product URL). Rendered as a
+   *  "Book on Viator" chip; also how the strip knows it's added. */
+  url?: string;
   createdBy: string; // attendee id
   createdAt: number;
 }
@@ -90,10 +94,12 @@ export interface TripAnnouncement {
   text: string;
   byName: string;
   at: number;
-  /** Set only on the automatic pass-upgrade announcement the Stripe webhook
-   *  pins when a pass is granted; renders as the Premium banner instead of
-   *  the plain card. Organizer-written announcements never carry it. */
-  auto?: "pass-upgrade";
+  /** Set only on automatic announcements: "pass-upgrade" (pinned by the
+   *  Stripe webhook / synthesized for owner-comped trips; renders as the
+   *  Premium banner) and "stay-nudge" (synthesized by the trip GET when a
+   *  trip is ~14 days out with no stay saved; renders as the plain card
+   *  even on free trips). Organizer-written announcements never carry it. */
+  auto?: "pass-upgrade" | "stay-nudge";
 }
 
 export interface ShoppingItem {
@@ -166,11 +172,56 @@ export interface LodgingInfo {
   updatedAt?: number;
 }
 
+/**
+ * The organizer's recommended stay (Stay22 incentives lever 2, Dec 2026):
+ * one hotel/house/area the organizer pins at the top of everyone's Stay
+ * tab. A recommendation, NOT a booking — it never fills `lodging`.
+ * Carries no secrets (no address, no codes), so it is safe to show to
+ * any trip-link holder exactly as stored.
+ */
+export interface OrganizerPick {
+  /** Hotel/house name or area label, e.g. "Disney Springs area". */
+  name: string;
+  /** Optional listing/booking link (https only, enforced by the route). */
+  url?: string;
+  /** Optional one-liner: why this one. */
+  note?: string;
+  /** Organizer attendee id who set the current pick. */
+  byId: string;
+  at: number;
+}
+
+/**
+ * One crew member's self-reported booking (Stay22 incentives lever 3,
+ * Dec 2026): they tapped "I booked here" and gave a neighborhood/area
+ * label. Powers the herd line ("3 of your crew are staying near …").
+ * Deliberately NOT part of LodgingInfo — the trip keeps one home-base
+ * stay; this is a per-person signal. Privacy by construction: the only
+ * fields are who and an area label — never a hotel name, address, or
+ * confirmation detail, and per-person records carry no door code /
+ * Wi-Fi password.
+ */
+export interface BookedStay {
+  attendeeId: string;
+  /** Neighborhood/area label, free text (route-capped at 60 chars). */
+  areaLabel: string;
+  at: number;
+}
+
 export interface Trip {
   slug: string;
   name: string;
   location: string;
   lodging?: LodgingInfo;
+  /** Organizer's pinned stay recommendation (see OrganizerPick). */
+  organizerPick?: OrganizerPick;
+  /** Crew members' self-reported bookings (see BookedStay). */
+  bookedStays?: BookedStay[];
+  /** Set when the organizer dismisses the automatic two-weeks-out stay
+   *  announcement: the GET synthesizes it only while this is unset, no
+   *  stay is saved, and the trip is inside the 14-day window. Separate
+   *  from announcementSuppressed, which belongs to the pass banner. */
+  stayNudgeDismissed?: boolean;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD
   createdAt: number;
@@ -194,6 +245,11 @@ export interface Trip {
   fundPayments?: Record<string, SharePayment>;
   /** Pinned announcement at the top of the Plan tab. */
   announcement?: TripAnnouncement;
+  /** Set when the organizer clears an announcement: stops the automatic
+   *  pass-upgrade banner from being re-synthesized for owner-comped trips
+   *  (the GET payload builds it on the fly when none is stored). Cleared
+   *  again whenever a new announcement is pinned. */
+  announcementSuppressed?: boolean;
   /** When true, only organizers may add/edit/delete schedule items. */
   itineraryLocked?: boolean;
 }
@@ -202,6 +258,10 @@ export interface DB {
   trips: Trip[];
   /** Geocode cache: query string -> coordinates (Nominatim results). */
   geo?: Record<string, { lat: number; lon: number }>;
+  /** Activity-strip measurement: catalog activity id (or "browse:<city>"
+   *  for fallback-card clicks) -> aggregate counts. Counts only — no
+   *  personal data, no per-trip or per-user breakdown. */
+  activityStats?: Record<string, { clicks: number; adds: number }>;
 }
 
 export interface Transfer {

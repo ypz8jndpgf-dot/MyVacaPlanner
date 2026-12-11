@@ -106,6 +106,42 @@ export function coverGradient(key: string): string {
   return COVER_GRADIENTS[hash % COVER_GRADIENTS.length];
 }
 
+/* Nature covers (owner rule, Dec 6, 2026): a trip's cover ties to the
+ * nature of the trip — golf wears links green, beach wears lagoon,
+ * ski wears ice slate, desert wears dune amber, a city trip wears
+ * midnight. Matched on the trip's name + destination; anything that
+ * matches nothing keeps its deterministic slug cover above. */
+const NATURE_GRADIENTS: { keywords: string[]; gradient: string }[] = [
+  {
+    keywords: ["golf", "ireland", "irish", "scotland", "pebble beach", "augusta"],
+    gradient: "from-[#07231A] via-[#0E4D2E] to-[#2E7D4F]",
+  },
+  {
+    keywords: ["beach", "ocean", "island", "coast", "bahamas", "caribbean", "hawaii", "maui", "cancun", "miami", "lake"],
+    gradient: "from-[#04222E] via-[#0B5563] to-[#12808F]",
+  },
+  {
+    keywords: ["ski", "snow", "mountain", "alps", "aspen", "vail", "park city", "whistler", "vermont"],
+    gradient: "from-[#0E2233] via-[#274B63] to-[#5B84A3]",
+  },
+  {
+    keywords: ["desert", "scottsdale", "phoenix", "arizona", "palm springs", "sedona", "moab"],
+    gradient: "from-[#2E1A08] via-[#7A4416] to-[#C07F3E]",
+  },
+  {
+    keywords: ["new york", "nyc", "chicago", "boston", "paris", "london", "tokyo", "philadelphia", "vegas", "las vegas", "nashville", "austin", "denver", "seattle", "san francisco", "los angeles"],
+    gradient: "from-[#141A2E] via-[#2A3350] to-[#4A5578]",
+  },
+];
+
+export function coverGradientForTrip(trip: { name?: string; location?: string; slug: string }): string {
+  const haystack = `${trip.name ?? ""} ${trip.location ?? ""}`.toLowerCase();
+  for (const nature of NATURE_GRADIENTS) {
+    if (nature.keywords.some((k) => haystack.includes(k))) return nature.gradient;
+  }
+  return coverGradient(trip.slug);
+}
+
 export function SunIcon({ className = "h-5 w-5" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className={className} aria-hidden>
@@ -136,6 +172,34 @@ export function PaperPlaneIcon({ className = "h-5 w-5" }: IconProps) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d="M21.5 2.5 11 13" />
       <path d="M21.5 2.5 14.8 21.5l-3.8-8.5-8.5-3.8 19-6.7z" />
+    </svg>
+  );
+}
+
+export function StarIcon({ className = "h-5 w-5" }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
+      <path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6z" />
+    </svg>
+  );
+}
+
+export function LockIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+      <circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function ContactsIcon({ className = "h-5 w-5" }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <rect x="5" y="3" width="14" height="18" rx="2.5" />
+      <circle cx="12" cy="10" r="2.6" />
+      <path d="M8.2 17.2c.8-1.7 2.2-2.5 3.8-2.5s3 .8 3.8 2.5" />
     </svg>
   );
 }

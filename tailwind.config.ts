@@ -12,7 +12,7 @@ const config: Config = {
           light: "#0E6B7A",
           mist: "#E6F2F4",
         },
-        coral: { DEFAULT: "#FF6B5E", dark: "#E8503F", soft: "#F9E9E5" },
+        coral: { DEFAULT: "#FF6B5E", dark: "#E8503F", soft: "#F9E9E5", btn: "#D13C28", btndark: "#BE3320" },
         amber: { DEFAULT: "#F2A93B", dark: "#D98E1F", soft: "#F6ECD3" },
         /* Sleek pass (2026-11-11): the warm cream canvas becomes a clean
          * soft white, edges go neutral hairline, ink goes near-black. */

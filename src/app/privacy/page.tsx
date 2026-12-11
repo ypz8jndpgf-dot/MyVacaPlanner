@@ -22,13 +22,18 @@ export default function PrivacyPage() {
             and settle-up notes.
           </li>
           <li>
+            Your email address, when you sign in or claim your spot — sign-in works with a
+            one-time code emailed to you (no password), and your verified email is how the
+            Planner knows which trips are yours and where trip announcements go.
+          </li>
+          <li>
             Basic pass-purchase records — which trip bought a pass, when, and the Stripe session
             reference.
           </li>
         </ul>
         <p>
-          There are no accounts: we do not ask for your email address to plan a trip. Payments
-          are handled by our payment processor. We never see or store your full card number.
+          Payments are handled by our payment processor. We never see or store your full card
+          number.
         </p>
       </LegalSection>
 
@@ -65,11 +70,14 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="Your trip link is the key">
+      <LegalSection title="Your link and your email code">
         <p>
-          There are no accounts at MyVacaPlanner. Access to a trip is controlled entirely by its
-          private link, which means anyone you share the link with can see that trip&rsquo;s crew,
-          schedule, flights, and expenses. Share it the way you would share a password.
+          Two keys guard a trip. The private link lets anyone you share it with view the
+          trip&rsquo;s crew, schedule, flights, and expenses — share it the way you would share a
+          password. The email-code sign-in proves who you are: claiming your name, organizer
+          tools, and money tools require a verified email, and sensitive details such as the
+          lodging door code, Wi-Fi password, and crew email addresses are only shown in full to
+          verified trip members.
         </p>
       </LegalSection>
 

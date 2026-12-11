@@ -58,7 +58,7 @@ a:focus-visible {
      again); ink-teal is the primary for secondary actions. All buttons
      get a subtle press state. */
   .btn-coral {
-    @apply rounded-full bg-coral font-display font-bold text-white shadow-coral transition duration-200 hover:bg-coral-dark active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+    @apply rounded-full bg-coral-btn font-display font-bold text-white shadow-coral transition duration-200 hover:bg-coral-btndark active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-teal {
     @apply rounded-full bg-teal font-display font-bold text-white shadow-teal transition duration-200 hover:bg-teal-light active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;

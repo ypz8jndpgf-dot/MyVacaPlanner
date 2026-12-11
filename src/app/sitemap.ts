@@ -9,6 +9,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
+      url: "https://myvacaplanner.com/golf-trips",
+      lastModified: new Date("2026-12-01"),
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
+    {
+      url: "https://myvacaplanner.com/bachelorette-trips",
+      lastModified: new Date("2026-12-01"),
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
+    {
+      url: "https://myvacaplanner.com/family-reunions",
+      lastModified: new Date("2026-12-01"),
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
+    {
       url: "https://myvacaplanner.com/terms",
       lastModified: new Date("2026-11-17"),
       changeFrequency: "yearly",

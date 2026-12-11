@@ -74,6 +74,12 @@ export default function VerifyEmail({
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (!busy && cleanEmail(email)) void requestCode();
+              }
+            }}
             className="input-warm min-w-0 flex-1"
             autoComplete="email"
           />
@@ -106,26 +112,50 @@ export default function VerifyEmail({
           placeholder="6-digit code"
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (!busy && code.length === 6) void verify();
+            }
+          }}
           className="input-warm min-w-0 flex-1 text-center font-display text-lg font-extrabold tracking-[0.3em]"
         />
         <button
           type="button"
           disabled={busy || code.length !== 6}
           onClick={verify}
-          className="btn-coral shrink-0 px-4 py-2.5 text-sm disabled:opacity-50"
+          className="btn-coral shrink-0 px-4 py-3 text-sm disabled:opacity-50"
         >
           {busy ? "Checking…" : "Verify ✓"}
         </button>
       </div>
       {error && <p className="mt-1.5 text-xs font-bold text-coral-deep">{error}</p>}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={requestCode}
-        className="mt-1.5 text-[11px] font-bold text-teal underline disabled:opacity-50"
-      >
-        Send a fresh code
-      </button>
+      <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">
+        No code after a minute? Check your spam or promotions folder. Codes expire after 10
+        minutes — a fresh one is one tap away.
+      </p>
+      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={requestCode}
+          className="text-[11px] font-bold text-teal underline disabled:opacity-50"
+        >
+          Send a fresh code
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setStep("email");
+            setCode("");
+            setError("");
+          }}
+          className="text-[11px] font-bold text-teal underline disabled:opacity-50"
+        >
+          Wrong email? Use a different one
+        </button>
+      </div>
     </div>
   );
 }

@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://myvacaplanner.com"),
   title: "MyVacaPlanner — your trip, in one link",
   description:
-    "One shared space for your trip: invites & RSVP, flight arrivals, the group schedule, and expenses split and settled. No accounts, no app install — just the link.",
+    "One shared space for your trip: invites & RSVP, flight arrivals, the group schedule, and expenses split and settled. No password, no app install — just the link and a quick email code.",
   keywords: [
     "group trip planner",
     "trip planner",
@@ -40,16 +40,23 @@ export const metadata: Metadata = {
     siteName: "MyVacaPlanner",
     title: "MyVacaPlanner — your trip, in one link",
     description:
-      "Invites & RSVP, flight arrivals, the group schedule, polls, and expenses split and settled — one link for the whole crew. No accounts, no app install.",
+      "Invites & RSVP, flight arrivals, the group schedule, polls, and expenses split and settled — one link for the whole crew. No password, no app install — a quick email code is the only sign-in.",
     url: "https://myvacaplanner.com",
-    images: [{ url: "/logo.webp", alt: "MyVacaPlanner" }],
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "MyVacaPlanner — every trip, one link",
+      },
+    ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "MyVacaPlanner — your trip, in one link",
     description:
-      "One link for the whole trip: RSVP, schedule, flights, polls, and split expenses. No accounts — just the link.",
-    images: ["/logo.webp"],
+      "One link for the whole trip: RSVP, schedule, flights, polls, and split expenses. No password — just the link and a quick email code.",
+    images: ["/og.png"],
   },
 };
 

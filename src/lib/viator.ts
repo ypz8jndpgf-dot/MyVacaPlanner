@@ -7,8 +7,8 @@
  * with env overrides, not in secrets storage.
  *
  * The catalog is curated per destination city: real Viator product pages,
- * verified live when added. Cities without a catalog entry simply get no
- * activity strip yet (the API route reports enabled:false).
+ * verified live when added. Cities without a catalog entry get a generic
+ * affiliate-tracked Viator search card instead (see the activities route).
  */
 
 export interface ViatorActivity {
@@ -22,6 +22,17 @@ export interface ViatorActivity {
   /** Display price note, e.g. "From $52" — only when verified at curation. */
   priceNote?: string;
   emoji: string;
+  /**
+   * Genuine seasonality only: the months (1–12) when this activity is
+   * especially timely or only runs. Trips overlapping these months see
+   * the activity ranked first with a "great for your dates" badge.
+   * Omit for evergreen activities — never invent a season.
+   */
+  season?: {
+    months: number[];
+    /** Short badge note, e.g. "Peak manatee season". */
+    note: string;
+  };
 }
 
 export interface ViatorCity {
@@ -49,6 +60,18 @@ export function viatorLink(pathOrUrl: string): string {
     campaign: CAMPAIGN,
   });
   return `${url}${sep}${qs.toString()}`;
+}
+
+/**
+ * Affiliate-tracked Viator search for an arbitrary city — the fallback
+ * for destinations without a curated catalog. Verified live 2026-12-01:
+ * /searchResults/all?text=<city> returns that city's tour results.
+ * (Date params on Viator links were tested the same day and are NOT
+ * used: the pages load, but nothing on them reflects the requested
+ * dates, so their effect can't be verified.)
+ */
+export function viatorSearchLink(city: string): string {
+  return viatorLink(`/searchResults/all?text=${encodeURIComponent(city)}`);
 }
 
 const CATALOG: Record<string, ViatorCity> = {
@@ -110,6 +133,23 @@ const CATALOG: Record<string, ViatorCity> = {
         meta: "Full day · Small group",
         priceNote: "From $169",
         emoji: "🦭",
+        // Manatees crowd the warm springs Nov–Mar; thin pickings in summer.
+        season: { months: [11, 12, 1, 2, 3], note: "Peak manatee season" },
+      },
+      {
+        id: "orl-holiday-snow-ice-lights",
+        title: "Snow, Ice & Lights — Holiday Celebrations",
+        blurb:
+          "The Christmas-season one: life-sized Disney gingerbread houses, the ICE! exhibition at Gaylord Palms (two million pounds of carved ice — parka included), snowfall in Celebration, and Lake Eola's light show. Bus from Orlando, admission included.",
+        path: "/tours/Orlando/Holiday-Celebration-Tour-Snow-Ice-and-Gingerbread/d663-3170P67",
+        meta: "6 hours · Pickup offered",
+        priceNote: "From $119",
+        emoji: "🎄",
+        // Runs only while the holiday attractions are up: mid-Nov
+        // through December. Trips spanning New Year still catch it via
+        // December; a mid-January trip must NOT be flagged — ICE! has
+        // closed by then.
+        season: { months: [11, 12], note: "Holiday season only" },
       },
       {
         id: "orl-kennedy-express",
@@ -148,4 +188,13 @@ const CATALOG: Record<string, ViatorCity> = {
 /** Look up the curated catalog for a canonical city name (case-insensitive). */
 export function viatorCity(city: string): ViatorCity | null {
   return CATALOG[city.trim().toLowerCase()] ?? null;
+}
+
+/** Every curated activity id — used to validate activity-stat events. */
+export function viatorActivityIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const city of Object.values(CATALOG)) {
+    for (const a of city.activities) ids.add(a.id);
+  }
+  return ids;
 }

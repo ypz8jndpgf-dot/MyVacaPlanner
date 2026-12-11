@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isOrganizerId } from "@/lib/logic";
+import { tripHasPass } from "@/lib/pass";
 import { newId, updateDB } from "@/lib/store";
 import type { ScheduleItem, Trip } from "@/lib/types";
 
@@ -21,7 +22,14 @@ function canModify(
  * free trips behave exactly as before.
  */
 function lockedForNonOrganizer(trip: Trip, actorId: string): boolean {
-  return Boolean(trip.pass && trip.itineraryLocked && !isOrganizerId(trip, actorId));
+  return Boolean(tripHasPass(trip) && trip.itineraryLocked && !isOrganizerId(trip, actorId));
+}
+
+/** Optional booking link on a schedule item — https only, length-capped. */
+function cleanUrl(url?: string): string | undefined {
+  const u = url?.trim();
+  if (!u || u.length > 2000 || !u.startsWith("https://")) return undefined;
+  return u;
 }
 
 /** Add a schedule item. Any attendee. */
@@ -34,6 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     time?: string;
     location?: string;
     notes?: string;
+    url?: string;
   } | null;
   if (!body?.actorId || !body.title?.trim() || !body.date)
     return NextResponse.json({ error: "actorId, title and date are required" }, { status: 400 });
@@ -50,6 +59,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       time: body.time?.trim() || undefined,
       location: body.location?.trim() || undefined,
       notes: body.notes?.trim() || undefined,
+      url: cleanUrl(body.url),
       createdBy: body.actorId!,
       createdAt: Date.now(),
     };
@@ -78,6 +88,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     time?: string;
     location?: string;
     notes?: string;
+    url?: string;
   } | null;
   if (!body?.id || !body.actorId)
     return NextResponse.json({ error: "id and actorId are required" }, { status: 400 });
@@ -87,7 +98,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     if (!trip) return null;
     const item = trip.schedule.find((s) => s.id === body.id);
     if (!item) return null;
-    if (trip.pass && trip.itineraryLocked) {
+    if (tripHasPass(trip) && trip.itineraryLocked) {
       if (!isOrganizerId(trip, body.actorId!)) return "locked" as const;
     } else if (!canModify(trip, item, body.actorId!)) return "forbidden" as const;
     if (body.title?.trim()) item.title = body.title.trim();
@@ -95,6 +106,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     if (body.time !== undefined) item.time = body.time.trim() || undefined;
     if (body.location !== undefined) item.location = body.location.trim() || undefined;
     if (body.notes !== undefined) item.notes = body.notes.trim() || undefined;
+    if (body.url !== undefined) item.url = cleanUrl(body.url);
     return { trip };
   });
 
@@ -120,7 +132,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ slug:
     if (!trip) return null;
     const item = trip.schedule.find((s) => s.id === body.id);
     if (!item) return null;
-    if (trip.pass && trip.itineraryLocked) {
+    if (tripHasPass(trip) && trip.itineraryLocked) {
       if (!isOrganizerId(trip, body.actorId!)) return "locked" as const;
     } else if (!canModify(trip, item, body.actorId!)) return "forbidden" as const;
     trip.schedule = trip.schedule.filter((s) => s.id !== body.id);

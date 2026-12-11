@@ -5,7 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Attendee, Expense, Flight, LodgingInfo, PackingItem, Poll, Rsvp, ScheduleItem, SharePayment, SharePaymentMethod, ShoppingItem, Trip } from "@/lib/types";
 import VerifyEmail from "@/components/VerifyEmail";
+import SignOutButton from "@/components/SignOutButton";
+import LocationInput from "@/components/LocationInput";
 import { computeBalances, dateRange, formatDate, formatMoney, formatTime, organizerIds, settleUp, shareCentsFor } from "@/lib/logic";
+import { stay22PickLink, stay22SearchLink } from "@/lib/stay22";
 import {
   ArrowRightIcon,
   Avatar,
@@ -14,7 +17,7 @@ import {
   ClockIcon,
   CoinsIcon,
   contactsPickerAvailable,
-  coverGradient,
+  coverGradientForTrip,
   EmptyState,
   HomeIcon,
   PinIcon,
@@ -56,6 +59,12 @@ export default function TripClient({ slug }: { slug: string }) {
   // Verified identity on this device (passwordless email session). Null
   // until /api/auth/me answers or a verify completes.
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  // Organizer Pass checkout return (?pass=success|cancelled from Stripe).
+  // "confirming" polls until the webhook lands the pass and hides every
+  // Unlock offer meanwhile — the double-pay window (Dec 10, 2026 audit).
+  const [passReturn, setPassReturn] = useState<
+    "confirming" | "slow" | "confirmed" | "cancelled" | null
+  >(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -84,6 +93,47 @@ export default function TripClient({ slug }: { slug: string }) {
       .then((d) => setPassOn(Boolean(d?.passEnabled)))
       .catch(() => {});
   }, []);
+
+  // Read the Stripe return flag once. The param stays in the URL while
+  // confirming so a refresh re-enters the confirming state instead of
+  // re-offering Unlock; it's stripped once resolved or dismissed.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get("pass");
+    if (p === "success") setPassReturn("confirming");
+    else if (p === "cancelled") setPassReturn("cancelled");
+  }, []);
+
+  function clearPassParam() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("pass");
+    window.history.replaceState(null, "", url.toString());
+  }
+
+  // Poll for the webhook-granted pass (up to ~60s), then go "slow":
+  // Unlock stays hidden with a don't-pay-again message until the buyer
+  // either sees the pass or tells us they didn't complete payment.
+  useEffect(() => {
+    if (passReturn !== "confirming") return;
+    let tries = 0;
+    const id = setInterval(() => {
+      tries += 1;
+      if (tries > 20) {
+        clearInterval(id);
+        setPassReturn("slow");
+        return;
+      }
+      void load();
+    }, 3000);
+    return () => clearInterval(id);
+  }, [passReturn, load]);
+
+  useEffect(() => {
+    if ((passReturn === "confirming" || passReturn === "slow") && trip?.pass) {
+      setPassReturn("confirmed");
+      clearPassParam();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passReturn, trip?.pass]);
 
   const me: Attendee | undefined = trip?.attendees.find((a) => a.id === meId);
   const nameOf = useCallback(
@@ -161,7 +211,7 @@ export default function TripClient({ slug }: { slug: string }) {
       key={key}
       onClick={() => setTab(key)}
       aria-current={tab === key ? "page" : undefined}
-      className={`flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-extrabold transition duration-200 sm:flex-row sm:gap-1.5 sm:text-[13px] ${
+      className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-extrabold transition duration-200 sm:flex-row sm:gap-1.5 sm:text-[13px] ${
         tab === key ? "bg-teal-deep text-white shadow-md" : "text-ink-soft hover:text-teal-dark"
       }`}
     >
@@ -174,19 +224,26 @@ export default function TripClient({ slug }: { slug: string }) {
     <main className="mx-auto max-w-xl px-4 pb-28">
       {/* ------- Cover header ------- */}
       <header
-        className={`relative -mx-4 overflow-hidden bg-gradient-to-br ${coverGradient(trip.slug)} px-4 pb-6 pt-5 shadow-lift`}
+        className={`relative -mx-4 overflow-hidden bg-gradient-to-br ${coverGradientForTrip(trip)} px-4 pb-6 pt-5 shadow-lift`}
       >
         <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
         <div className="relative flex items-center gap-3">
-          <Image
-            src="/logo.webp"
-            alt="MyVacaPlanner"
-            width={46}
-            height={46}
-            className="rounded-2xl shadow-md ring-2 ring-white/30"
-          />
+          <Link href="/" aria-label="MyVacaPlanner home" className="shrink-0">
+            <Image
+              src="/logo.webp"
+              alt="MyVacaPlanner"
+              width={46}
+              height={46}
+              className="rounded-2xl shadow-md ring-2 ring-white/30"
+            />
+          </Link>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-bold text-white/75">MyVacaPlanner trip HQ</div>
+            <div className="truncate text-xs font-bold text-white/75">
+              <Link href="/" className="underline decoration-dotted underline-offset-2">
+                MyVacaPlanner
+              </Link>{" "}
+              trip HQ
+            </div>
             {organizer && (
               <div className="truncate text-xs font-bold text-white/75">
                 Organized by {organizer.name}
@@ -225,9 +282,11 @@ export default function TripClient({ slug }: { slug: string }) {
               ⭐ Organizer Pass · Premium
             </span>
           )}
-          {passOn && !trip.pass && me?.isOrganizer && (
-            <PassHeaderButton slug={trip.slug} actorId={me.id} />
-          )}
+          {passOn &&
+            !trip.pass &&
+            me?.isOrganizer &&
+            passReturn !== "confirming" &&
+            passReturn !== "slow" && <PassHeaderButton slug={trip.slug} actorId={me.id} />}
         </div>
 
         {crewStack.length > 0 && (
@@ -263,7 +322,86 @@ export default function TripClient({ slug }: { slug: string }) {
 
       <WeatherStrip key={`${trip.startDate}:${trip.endDate}`} slug={slug} />
 
+      {passReturn === "confirming" && !trip.pass && (
+        <section className="card mt-5 p-5 ring-2 ring-amber" role="status">
+          <p className="font-display text-lg font-extrabold leading-snug text-teal-deep">
+            ⭐ Payment received — confirming your Organizer Pass…
+          </p>
+          <p className="mt-1 text-sm font-semibold text-ink-soft">
+            This usually takes a few seconds. Hang tight on this page — please don&apos;t pay
+            again; the pass will appear here as soon as it lands.
+          </p>
+        </section>
+      )}
+      {passReturn === "slow" && !trip.pass && (
+        <section className="card mt-5 p-5 ring-2 ring-amber" role="status">
+          <p className="font-display text-lg font-extrabold leading-snug text-teal-deep">
+            ⭐ Still confirming your Organizer Pass
+          </p>
+          <p className="mt-1 text-sm font-semibold text-ink-soft">
+            It&apos;s taking longer than usual. If your payment went through, please don&apos;t pay
+            again — give it a minute and refresh. Still missing? Email{" "}
+            <a href="mailto:support@moylineai.com" className="font-bold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
+              support@moylineai.com
+            </a>{" "}
+            with this trip link and we&apos;ll sort it out.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button onClick={() => void load()} className="btn-teal px-5 py-2.5 text-sm">
+              Refresh
+            </button>
+            <button
+              onClick={() => {
+                setPassReturn(null);
+                clearPassParam();
+              }}
+              className="btn-ghost px-5 py-2.5 text-sm"
+            >
+              I didn&apos;t complete payment
+            </button>
+          </div>
+        </section>
+      )}
+      {passReturn === "confirmed" && (
+        <section className="card mt-5 p-5 ring-2 ring-amber" role="status">
+          <p className="font-display text-lg font-extrabold leading-snug text-teal-deep">
+            ⭐ Organizer Pass confirmed — thank you!
+          </p>
+          <p className="mt-1 text-sm font-semibold text-ink-soft">
+            The money tools are unlocked for this trip. One payment, no subscription, nothing
+            charged to your crew.
+          </p>
+          <button onClick={() => setPassReturn(null)} className="btn-teal mt-3 px-5 py-2.5 text-sm">
+            Got it
+          </button>
+        </section>
+      )}
+      {passReturn === "cancelled" && (
+        <section className="card mt-5 p-5" role="status">
+          <p className="font-display text-lg font-extrabold leading-snug text-teal-deep">
+            Checkout cancelled — nothing was charged
+          </p>
+          <p className="mt-1 text-sm font-semibold text-ink-soft">
+            No problem at all: your trip works fully without the Organizer Pass. It&apos;ll be
+            here if you change your mind.
+          </p>
+          <button
+            onClick={() => {
+              setPassReturn(null);
+              clearPassParam();
+            }}
+            className="btn-teal mt-3 px-5 py-2.5 text-sm"
+          >
+            Got it
+          </button>
+        </section>
+      )}
+
       {me && me.isOrganizer && <TripDetailsEditor trip={trip} me={me} mutate={mutate} />}
+
+      {passOn && trip.pass && trip.announcement?.auto === "pass-upgrade" && (
+        <PremiumUpgradePopup trip={trip} />
+      )}
 
       {me && me.email && sessionEmail !== me.email && (
         <section className="card mt-5 p-5 ring-2 ring-amber">
@@ -271,13 +409,25 @@ export default function TripClient({ slug }: { slug: string }) {
             🔐 Quick check — is this still you?
           </p>
           <p className="mt-1 text-sm font-semibold text-ink-soft">
-            You&apos;re on this trip as {me.name} ({me.email}), but this device isn&apos;t verified yet.
-            Money and organizer tools stay locked until you enter one emailed code — then this device
-            is trusted for months.
+            You&apos;re on this trip as {me.name} ({me.email}), but{" "}
+            {sessionEmail
+              ? `this device is signed in as ${sessionEmail} instead`
+              : "this device isn't verified yet"}
+            . Money and organizer tools stay locked until you enter one emailed code for{" "}
+            {me.name}&apos;s inbox — then this device is trusted for months.
           </p>
           <div className="mt-3">
-            <VerifyEmail initialEmail={me.email} onVerified={(em) => setSessionEmail(em)} />
+            <VerifyEmail initialEmail={unmaskedOrEmpty(me.email)} onVerified={(em) => setSessionEmail(em)} />
           </div>
+          {sessionEmail && (
+            <p className="mt-2 text-sm font-semibold text-ink-soft">
+              Not you?{" "}
+              <SignOutButton
+                onSignedOut={() => setSessionEmail(null)}
+                label="Sign out / switch email"
+              />
+            </p>
+          )}
         </section>
       )}
 
@@ -288,6 +438,7 @@ export default function TripClient({ slug }: { slug: string }) {
           attendees={trip.attendees}
           sessionEmail={sessionEmail}
           onSession={setSessionEmail}
+          onSignOut={() => setSessionEmail(null)}
           onAdded={load}
           onJoined={(attendee) => {
             localStorage.setItem(`mvp:me:${slug}`, attendee.id);
@@ -306,8 +457,54 @@ export default function TripClient({ slug }: { slug: string }) {
         {tab === "schedule" && <ScheduleTab trip={trip} me={me} nameOf={nameOf} mutate={mutate} passOn={passOn} orgIds={organizerIds(trip)} />}
         {tab === "flights" && <FlightsTab trip={trip} me={me} nameOf={nameOf} mutate={mutate} />}
         {tab === "stay" && <LodgingTab trip={trip} me={me} nameOf={nameOf} mutate={mutate} />}
-        {tab === "money" && <MoneyTab trip={trip} me={me} nameOf={nameOf} mutate={mutate} passOn={passOn} orgIds={organizerIds(trip)} />}
+        {tab === "money" && (
+          <MoneyTab
+            trip={trip}
+            me={me}
+            nameOf={nameOf}
+            mutate={mutate}
+            passOn={passOn}
+            orgIds={organizerIds(trip)}
+            passConfirming={passReturn === "confirming" || passReturn === "slow"}
+          />
+        )}
       </div>
+
+      <footer className="mt-10 px-4 pb-2 text-center">
+        <p className="text-xs font-semibold text-ink-soft">
+          <Link href="/" className="underline decoration-dotted underline-offset-2">
+            MyVacaPlanner home
+          </Link>
+          {" · "}
+          <Link href="/terms" className="underline decoration-dotted underline-offset-2">
+            Terms
+          </Link>
+          {" · "}
+          <Link href="/privacy" className="underline decoration-dotted underline-offset-2">
+            Privacy
+          </Link>
+          {" · "}
+          <Link href="/refunds" className="underline decoration-dotted underline-offset-2">
+            Refunds
+          </Link>
+          {" · "}
+          <a
+            href="mailto:support@moylineai.com"
+            className="underline decoration-dotted underline-offset-2"
+          >
+            Support
+          </a>
+        </p>
+        {sessionEmail && (
+          <p className="mt-1.5 text-xs font-semibold text-ink-soft">
+            Signed in as {sessionEmail} ·{" "}
+            <SignOutButton
+              onSignedOut={() => setSessionEmail(null)}
+              label="Sign out / switch email"
+            />
+          </p>
+        )}
+      </footer>
 
       {toast && (
         <div className="fixed bottom-24 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-center gap-2 rounded-full bg-teal-deep px-4 py-3 text-center text-sm font-bold text-white shadow-lift sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))]">
@@ -338,7 +535,7 @@ function ShareButton({ slug }: { slug: string }) {
     setTimeout(() => setCopied(false), 2000);
   }
   return (
-    <button onClick={share} className="btn-amber shrink-0 px-4 py-2 text-sm">
+    <button onClick={share} className="btn-amber shrink-0 px-4 py-3 text-sm">
       {copied ? "Link copied ✓" : "Invite 🔗"}
     </button>
   );
@@ -348,12 +545,20 @@ function maskEmail(e: string): string {
   return e.replace(/^(.).*(@.*)$/, "$1•••$2");
 }
 
+/** The trip payload masks attendee emails for unverified viewers (Dec 4,
+ * 2026 leak fix). A masked address must never pre-fill the verify form —
+ * a code mailed to a•••@domain goes nowhere. */
+function unmaskedOrEmpty(e?: string): string {
+  return e && !e.includes("•••") ? e : "";
+}
+
 function JoinCard({
   slug,
   tripName,
   attendees,
   sessionEmail,
   onSession,
+  onSignOut,
   onJoined,
   onAdded,
 }: {
@@ -362,6 +567,7 @@ function JoinCard({
   attendees: Attendee[];
   sessionEmail: string | null;
   onSession: (email: string) => void;
+  onSignOut: () => void;
   onJoined: (a: Attendee) => void;
   onAdded?: () => void;
 }) {
@@ -372,6 +578,10 @@ function JoinCard({
   const [claimFor, setClaimFor] = useState<Attendee | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Claim verified as the WRONG inbox for the tapped name — must never be
+  // a silent no-op (Dec 10, 2026 audit): the session has switched, so say
+  // so plainly and offer the way out.
+  const [claimError, setClaimError] = useState("");
   const [addedNote, setAddedNote] = useState("");
   // Contact Picker API exists only on some phones (Android Chrome, Safari
   // with a flag) — the button renders only where it can actually work.
@@ -406,6 +616,7 @@ function JoinCard({
     } else {
       setClaimFor(a);
       setError("");
+      setClaimError("");
     }
   }
 
@@ -453,7 +664,7 @@ function JoinCard({
       <div className="bg-gradient-to-br from-teal-deep via-teal to-teal-light px-6 py-5">
         <h2 className="font-display text-2xl font-extrabold tracking-tight text-white">You&apos;re invited to {tripName} 🎉</h2>
         <p className="mt-1 text-sm font-bold text-teal-mist/90">
-          No password, no account — one quick email check proves it&apos;s you, then claim your spot.
+          No password to remember — one quick email code proves it&apos;s you, then claim your spot.
         </p>
       </div>
       <div className="p-5">
@@ -497,13 +708,37 @@ function JoinCard({
                       <div className="mt-2">
                         <VerifyEmail
                           key={claimFor.id}
-                          initialEmail={claimFor.email}
+                          initialEmail={unmaskedOrEmpty(claimFor.email)}
                           onVerified={(em) => {
                             onSession(em);
-                            if (em === claimFor.email) void join(claimFor.rsvp, claimFor.name);
+                            // The payload email is masked for unverified
+                            // viewers; compare masked-to-masked (the server
+                            // re-checks the real address on the claim POST).
+                            if (em === claimFor.email || maskEmail(em) === claimFor.email) {
+                              setClaimError("");
+                              void join(claimFor.rsvp, claimFor.name);
+                            } else {
+                              setClaimError(
+                                `That code verified ${em}, but ${claimFor.name} is linked to a different email (${maskEmail(claimFor.email!)}), so we couldn't claim that spot. You're now signed in as ${em} on this device. If ${claimFor.name} is you, sign out below and try again with the linked inbox — or tap your own name above, or ask the organizer to fix the email on the list.`
+                              );
+                            }
                           }}
                         />
                       </div>
+                      {claimError && (
+                        <div className="mt-2.5 rounded-xl bg-coral-soft px-3.5 py-2.5" role="alert">
+                          <p className="text-sm font-bold text-coral-dark">{claimError}</p>
+                          <p className="mt-1.5 text-sm font-semibold text-coral-dark">
+                            <SignOutButton
+                              onSignedOut={() => {
+                                onSignOut();
+                                setClaimError("");
+                              }}
+                              label="Sign out and use a different email"
+                            />
+                          </p>
+                        </div>
+                      )}
                     </>
                   ) : sessionEmail ? (
                     <>
@@ -517,7 +752,7 @@ function JoinCard({
                       <button
                         disabled={busy}
                         onClick={() => void join(claimFor.rsvp, claimFor.name)}
-                        className="btn-coral mt-2.5 w-full py-2.5 disabled:opacity-50"
+                        className="btn-coral mt-2.5 w-full py-3 disabled:opacity-50"
                       >
                         Claim my spot 🙌
                       </button>
@@ -560,7 +795,8 @@ function JoinCard({
         />
         {sessionEmail ? (
           <p className="mt-3 rounded-2xl bg-teal-mist px-4 py-2.5 text-sm font-bold text-teal-dark">
-            ✓ Verified as {sessionEmail} — that&apos;s your key on every trip.
+            ✓ Verified as {sessionEmail} — that&apos;s your key on every trip.{" "}
+            <SignOutButton onSignedOut={onSignOut} label="Use a different email" />
           </p>
         ) : (
           <div className="mt-3">
@@ -602,6 +838,66 @@ function JoinCard({
         )}
       </div>
     </section>
+  );
+}
+
+/** One-time celebratory popup: the first time someone opens a Premium
+ *  trip on this device, the upgrade announces itself out loud (owner's
+ *  "make it super obvious" call, Dec 5, 2026). Seen state is per-device
+ *  (localStorage); after dismissal the pinned banner on the Plan tab
+ *  carries it on every visit. */
+function PremiumUpgradePopup({ trip }: { trip: Trip }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(`mvp:premium-seen:${trip.slug}`)) setShow(true);
+    } catch {
+      /* storage unavailable (private mode) — the banner alone carries it */
+    }
+  }, [trip.slug]);
+  if (!show || trip.announcement?.auto !== "pass-upgrade") return null;
+  function dismiss() {
+    try {
+      localStorage.setItem(`mvp:premium-seen:${trip.slug}`, "1");
+    } catch {
+      /* non-fatal */
+    }
+    setShow(false);
+  }
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="This trip just went Premium"
+    >
+      <div className="tab-fade w-full max-w-md overflow-hidden rounded-[28px] shadow-lift">
+        <div className="bg-gradient-to-br from-amber via-amber to-amber-dark px-6 pb-5 pt-7 text-center">
+          <div className="text-5xl" aria-hidden>
+            ⭐
+          </div>
+          <p className="mt-2 font-display text-3xl font-extrabold leading-tight tracking-tight text-teal-deep">
+            This trip just went Premium!
+          </p>
+        </div>
+        <div className="bg-white px-6 py-5">
+          <p className="text-[15px] font-semibold leading-snug text-ink">{trip.announcement.text}</p>
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {["Paid-up tracking", "Group fund", "Co-organizers", "Itinerary lock"].map((f) => (
+              <span
+                key={f}
+                className="inline-flex items-center gap-1 rounded-full bg-teal-mist px-2.5 py-1 text-[11px] font-extrabold text-teal-dark"
+              >
+                ✓ {f}
+              </span>
+            ))}
+          </div>
+          <button onClick={dismiss} className="btn-coral mt-5 w-full py-3.5 text-base">
+            Love it 🎉
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -688,10 +984,10 @@ function TripDetailsEditor({ trip, me, mutate }: { trip: Trip; me: Attendee; mut
       </div>
       <div>
         <label className={labelCls}>Where to?</label>
-        <input
-          required
+        <LocationInput
+          placeholder="Start typing — pick a place"
           value={form.location}
-          onChange={(e) => setForm({ ...form, location: e.target.value })}
+          onChange={(v) => setForm({ ...form, location: v })}
           className={inputCls}
         />
       </div>
@@ -1159,6 +1455,18 @@ function ScheduleTab({
                           </div>
                         )}
                         {item.notes && <div className="mt-0.5 text-sm font-medium text-ink-soft">{item.notes}</div>}
+                        {item.url && (
+                          <div className="mt-1.5">
+                            <a
+                              href={item.url}
+                              target="_blank"
+                              rel={item.url.includes("viator.com") ? "sponsored noopener noreferrer" : "noopener noreferrer"}
+                              className="rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40 transition hover:ring-amber"
+                            >
+                              {item.url.includes("viator.com") ? "Book on Viator ↗" : "Book ↗"}
+                            </a>
+                          </div>
+                        )}
                       </div>
                       {me && (locked ? iAmOrg : me.isOrganizer || item.createdBy === me.id) && (
                         <span className="flex shrink-0 gap-1.5 text-[11px] font-extrabold">
@@ -1215,19 +1523,40 @@ function ScheduleTab({
           </p>
         </div>
       )}
-      {passActive && trip.announcement && trip.announcement.auto !== "pass-upgrade" && (
-        <div className="card mb-4 border-l-4 border-l-amber p-4">
-          <div className="flex items-start gap-2.5">
-            <span className="text-lg leading-none">📣</span>
-            <div className="min-w-0">
-              <p className="font-display text-[15px] font-bold leading-snug text-ink">{trip.announcement.text}</p>
-              <p className="mt-0.5 text-xs font-semibold text-ink-soft">
-                {trip.announcement.byName} · {new Date(trip.announcement.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-              </p>
+      {trip.announcement &&
+        trip.announcement.auto !== "pass-upgrade" &&
+        (passActive || trip.announcement.auto === "stay-nudge") && (
+          <div className="card mb-4 border-l-4 border-l-amber p-4">
+            <div className="flex items-start gap-2.5">
+              <span className="text-lg leading-none">
+                {trip.announcement.auto === "stay-nudge" ? "🏨" : "📣"}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-[15px] font-bold leading-snug text-ink">{trip.announcement.text}</p>
+                <p className="mt-0.5 text-xs font-semibold text-ink-soft">
+                  {trip.announcement.byName} · {new Date(trip.announcement.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                </p>
+              </div>
+              {trip.announcement.auto === "stay-nudge" && me && orgIds.includes(me.id) && (
+                <button
+                  type="button"
+                  aria-label="Dismiss this announcement"
+                  className="shrink-0 rounded-full px-2 py-0.5 text-sm font-extrabold text-ink-soft transition hover:text-ink"
+                  onClick={() =>
+                    mutate(
+                      `/api/trips/${trip.slug}`,
+                      "PATCH",
+                      { actorId: me.id, dismissStayNudge: true },
+                      "Announcement dismissed"
+                    )
+                  }
+                >
+                  ✕
+                </button>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        )}
       {locked && (
         <p className="mb-4 flex items-center gap-1.5 px-1 text-xs font-extrabold text-ink-soft">
           🔒 The organizers have locked this itinerary — only they can change the plan.
@@ -1302,6 +1631,561 @@ function ScheduleTab({
 
 /* ---------------- Flights ---------------- */
 
+/**
+ * Stay22 affiliate card in the Stay tab's empty state (lever 1 of
+ * stay22-booking-incentives-spec.md). Shows only while no stay is
+ * saved — once a stay exists, the tab is for the stay, not the search.
+ */
+function Stay22Card({ trip }: { trip: Trip }) {
+  if (!trip.location) return null;
+  const disclosure = "Booking through these links may earn MyVacaPlanner a commission, at no extra cost to you.";
+  return (
+    <div className="mt-3">
+      <article className="card flex items-center gap-3 p-4">
+        <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-mist text-3xl">🏨</span>
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-[15px] font-bold leading-tight text-ink">
+            Stays near {trip.location}
+          </div>
+          <p className="mt-0.5 text-xs font-semibold leading-snug text-ink-soft">
+            Same price as booking direct — booking here keeps the whole trip in one place.
+          </p>
+          <div className="mt-1.5">
+            <a
+              href={stay22SearchLink(trip)}
+              target="_blank"
+              rel="sponsored noopener noreferrer"
+              className="rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40 transition hover:ring-amber"
+            >
+              Browse stays · {formatDate(trip.startDate)} – {formatDate(trip.endDate)} ↗
+            </a>
+          </div>
+        </div>
+      </article>
+      <p className="mt-2.5 px-1 text-[11px] font-semibold text-ink-soft">{disclosure}</p>
+    </div>
+  );
+}
+
+/**
+ * Organizer's pick (Stay22 incentives lever 2): the organizer pins one
+ * hotel/house/area at the top of everyone's Stay tab. A recommendation,
+ * not a booking — it renders whether or not a stay is saved, and only
+ * the organizer sees the set/change/clear controls (the API enforces
+ * organizer-only server-side regardless).
+ */
+function OrganizerPickCard({
+  trip,
+  me,
+  nameOf,
+  mutate,
+}: {
+  trip: Trip;
+  me?: Attendee;
+  nameOf: (id: string) => string;
+  mutate: Mutate;
+}) {
+  const pick = trip.organizerPick;
+  const iAmOrganizer = !!me && organizerIds(trip).includes(me.id);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ name: "", url: "", note: "" });
+
+  function startEdit() {
+    setForm({ name: pick?.name ?? "", url: pick?.url ?? "", note: pick?.note ?? "" });
+    setEditing(true);
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    await mutate(
+      `/api/trips/${trip.slug}/pick`,
+      "PATCH",
+      { actorId: me?.id, name: form.name, url: form.url, note: form.note },
+      pick ? "Pick updated" : "Pick set — it's pinned for the crew"
+    );
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <form onSubmit={save} className="card mb-3 space-y-3 p-5">
+        <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-amber-dark">
+          ⭐ Organizer&rsquo;s pick
+        </div>
+        <div>
+          <label className={labelCls}>Hotel, house, or area you recommend</label>
+          <input
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className={inputCls}
+            placeholder="Disney Springs area"
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Listing link (optional)</label>
+          <input
+            value={form.url}
+            onChange={(e) => setForm({ ...form, url: e.target.value })}
+            className={inputCls}
+            placeholder="https://www.airbnb.com/rooms/…"
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Why this one? (optional)</label>
+          <input
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            className={inputCls}
+            placeholder="Sleeps 8, walkable to the shuttle"
+          />
+        </div>
+        <div className="flex gap-2">
+          <button type="submit" className="btn-teal flex-1 py-2.5">
+            {pick ? "Save pick" : "Pin the pick"}
+          </button>
+          <button type="button" className="btn-ghost px-5" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </div>
+        {pick && (
+          <button
+            type="button"
+            className="w-full text-center text-xs font-bold text-coral-dark underline decoration-dotted underline-offset-2"
+            onClick={async () => {
+              await mutate(
+                `/api/trips/${trip.slug}/pick`,
+                "PATCH",
+                { actorId: me?.id, clear: true },
+                "Pick cleared"
+              );
+              setEditing(false);
+            }}
+          >
+            Clear the pick
+          </button>
+        )}
+      </form>
+    );
+  }
+
+  if (!pick) {
+    if (!iAmOrganizer) return null;
+    return (
+      <button
+        type="button"
+        onClick={startEdit}
+        className="card mb-3 flex w-full items-center gap-3 border-dashed p-4 text-left transition hover:ring-2 hover:ring-amber/50"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-soft text-xl">⭐</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[15px] font-bold leading-tight text-ink">
+            Organizer&rsquo;s pick
+          </span>
+          <span className="mt-0.5 block text-xs font-semibold leading-snug text-ink-soft">
+            Found a place you like? Pin it here — the crew books near the organizer.
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40">
+          Set the pick
+        </span>
+      </button>
+    );
+  }
+
+  const viaStay22 = !pick.url;
+  return (
+    <div className="mb-3">
+      <article className="card flex items-center gap-3 p-4 ring-2 ring-amber/50">
+        <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-2xl bg-amber-soft text-3xl">⭐</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-amber-dark">
+            Organizer&rsquo;s pick
+          </div>
+          <div className="mt-0.5 font-display text-[15px] font-bold leading-tight text-ink">
+            {pick.name}
+          </div>
+          {pick.note && (
+            <p className="mt-0.5 text-xs font-semibold leading-snug text-ink-soft">{pick.note}</p>
+          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <a
+              href={pick.url ?? stay22PickLink(trip, pick.name)}
+              target="_blank"
+              rel={viaStay22 ? "sponsored noopener noreferrer" : "noopener noreferrer"}
+              className="rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40 transition hover:ring-amber"
+            >
+              {viaStay22
+                ? `See prices · ${formatDate(trip.startDate)} – ${formatDate(trip.endDate)} ↗`
+                : "View the pick ↗"}
+            </a>
+            {iAmOrganizer && (
+              <button
+                type="button"
+                onClick={startEdit}
+                className="rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold text-ink-soft ring-1 ring-cream-edge transition hover:text-ink"
+              >
+                Change pick
+              </button>
+            )}
+          </div>
+          <p className="mt-1.5 text-[11px] font-semibold text-ink-soft/70">
+            Picked by {nameOf(pick.byId)}
+          </p>
+        </div>
+      </article>
+      {viaStay22 && (
+        <p className="mt-2.5 px-1 text-[11px] font-semibold text-ink-soft">
+          Booking through these links may earn MyVacaPlanner a commission, at no extra cost to you.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Crew herd line + "I booked here" (Stay22 incentives lever 3): crew
+ * members self-report the neighborhood they're staying in; the Stay tab
+ * shows counts per area ("3 of your crew are staying near Disney
+ * Springs") so everyone can cluster. Counts + area labels only — a
+ * booking record never carries a hotel name or address (see BookedStay).
+ */
+function BookedStaysBlock({
+  trip,
+  me,
+  mutate,
+}: {
+  trip: Trip;
+  me?: Attendee;
+  mutate: Mutate;
+}) {
+  const stays = trip.bookedStays ?? [];
+  const mine = me ? stays.find((s) => s.attendeeId === me.id) : undefined;
+  const [editing, setEditing] = useState(false);
+  const [label, setLabel] = useState("");
+
+  const byKey = new Map<string, { label: string; count: number }>();
+  for (const s of stays) {
+    const key = s.areaLabel.trim().toLowerCase().replace(/\s+/g, " ");
+    const g = byKey.get(key);
+    if (g) g.count += 1;
+    else byKey.set(key, { label: s.areaLabel, count: 1 });
+  }
+  const areas = [...byKey.values()].sort((a, b) => b.count - a.count);
+  const shown = areas.slice(0, 3);
+  const extraAreas = areas.length - shown.length;
+
+  if (!me && stays.length === 0) return null;
+
+  function startEdit() {
+    setLabel(mine?.areaLabel ?? "");
+    setEditing(true);
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    await mutate(
+      `/api/trips/${trip.slug}/booked`,
+      "POST",
+      { actorId: me?.id, areaLabel: label },
+      mine ? "Booking updated" : "Booked — the crew can see your area"
+    );
+    setEditing(false);
+  }
+
+  return (
+    <div className="card mb-3 p-4">
+      <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-teal-dark">
+        🏨 Where the crew is landing
+      </div>
+      {areas.length > 0 ? (
+        <ul className="mt-1.5 space-y-0.5">
+          {shown.map((a) => (
+            <li key={a.label} className="text-sm font-semibold text-ink">
+              {a.count} of your crew {a.count === 1 ? "is" : "are"} staying near{" "}
+              <span className="font-extrabold">{a.label}</span>
+            </li>
+          ))}
+          {extraAreas > 0 && (
+            <li className="text-xs font-semibold text-ink-soft">
+              + {extraAreas} more {extraAreas === 1 ? "area" : "areas"}
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm font-semibold text-ink-soft">
+          Nobody&rsquo;s booked yet — the first booking shows the crew where to cluster.
+        </p>
+      )}
+      {me &&
+        (editing ? (
+          <form onSubmit={save} className="mt-3 space-y-2">
+            <input
+              required
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className={inputCls}
+              placeholder="Neighborhood or area — e.g. Disney Springs"
+              maxLength={60}
+            />
+            <p className="text-[11px] font-semibold text-ink-soft">
+              Area only — your hotel name and address are never shown to the crew.
+            </p>
+            <div className="flex gap-2">
+              <button type="submit" className="btn-teal flex-1 py-2">
+                Save
+              </button>
+              <button type="button" className="btn-ghost px-4" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : mine ? (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-ink">
+              You&rsquo;re booked near {mine.areaLabel}
+            </span>
+            <button
+              type="button"
+              onClick={startEdit}
+              className="rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold text-ink-soft ring-1 ring-cream-edge transition hover:text-ink"
+            >
+              Change
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                mutate(
+                  `/api/trips/${trip.slug}/booked`,
+                  "POST",
+                  { actorId: me.id, clear: true },
+                  "Booking removed"
+                )
+              }
+              className="rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold text-coral-dark ring-1 ring-cream-edge transition hover:brightness-95"
+            >
+              Remove
+            </button>
+          </div>
+        ) : (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-ink">Booked your own stay?</span>
+            <button
+              type="button"
+              onClick={startEdit}
+              className="rounded-full bg-teal-mist px-2.5 py-1 text-[11px] font-extrabold text-teal-dark ring-1 ring-teal/30 transition hover:ring-teal"
+            >
+              I booked here
+            </button>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+/**
+ * "Add to trip" (Stay22 incentives lever 4): the booker enters their
+ * booking basics once and the add-booking route fans them out to the
+ * stay, the Plan tab (check-in/out), and the Money tab (cost, split
+ * across the crew). If a stay is already saved, the first submit turns
+ * into an explicit replace confirm — nothing is overwritten silently.
+ */
+function AddBookingCard({
+  trip,
+  me,
+  mutate,
+}: {
+  trip: Trip;
+  me?: Attendee;
+  mutate: Mutate;
+}) {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const myLabel = me ? trip.bookedStays?.find((s) => s.attendeeId === me.id)?.areaLabel : undefined;
+  const [form, setForm] = useState({
+    name: "",
+    address: "",
+    url: "",
+    checkInDate: trip.startDate,
+    checkOutDate: trip.endDate,
+    checkInTime: "",
+    checkOutTime: "",
+    cost: "",
+    areaLabel: "",
+  });
+
+  if (!me) return null;
+
+  function startOpen() {
+    setForm((f) => ({ ...f, areaLabel: myLabel ?? f.areaLabel }));
+    setConfirming(false);
+    setOpen(true);
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (trip.lodging && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    const dollars = parseFloat(form.cost.replace(/[^0-9.]/g, ""));
+    await mutate(
+      `/api/trips/${trip.slug}/add-booking`,
+      "POST",
+      {
+        actorId: me!.id,
+        name: form.name,
+        address: form.address,
+        url: form.url,
+        checkInDate: form.checkInDate,
+        checkOutDate: form.checkOutDate,
+        checkInTime: form.checkInTime,
+        checkOutTime: form.checkOutTime,
+        costCents: Number.isFinite(dollars) && dollars > 0 ? Math.round(dollars * 100) : undefined,
+        areaLabel: form.areaLabel,
+        overwrite: trip.lodging ? true : undefined,
+      },
+      "Booking added — stay, plan, and splits updated"
+    );
+    setOpen(false);
+    setConfirming(false);
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={startOpen}
+        className="card mt-3 flex w-full items-center gap-3 border-dashed p-4 text-left transition hover:ring-2 hover:ring-teal/40"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-mist text-xl">🧾</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[15px] font-bold leading-tight text-ink">
+            Booked it? Add it to the trip
+          </span>
+          <span className="mt-0.5 block text-xs font-semibold leading-snug text-ink-soft">
+            One form fills in the stay, the check-in on the plan, and the cost on the Money tab.
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-teal-mist px-2.5 py-1 text-[11px] font-extrabold text-teal-dark ring-1 ring-teal/30">
+          Add booking
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="card mt-3 space-y-3 p-5">
+      <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-teal-dark">
+        🧾 Add your booking
+      </div>
+      <div>
+        <label className={labelCls}>Hotel / listing name</label>
+        <input
+          required
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          className={inputCls}
+          placeholder="Hilton Orlando Lake Buena Vista"
+        />
+      </div>
+      <div>
+        <label className={labelCls}>Address</label>
+        <input
+          value={form.address}
+          onChange={(e) => setForm({ ...form, address: e.target.value })}
+          className={inputCls}
+          placeholder="1751 Hotel Plaza Blvd, Orlando, FL"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={labelCls}>Check-in date</label>
+          <input
+            type="date"
+            required
+            value={form.checkInDate}
+            onChange={(e) => setForm({ ...form, checkInDate: e.target.value })}
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Check-out date</label>
+          <input
+            type="date"
+            required
+            value={form.checkOutDate}
+            onChange={(e) => setForm({ ...form, checkOutDate: e.target.value })}
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Check-in time (optional)</label>
+          <input
+            value={form.checkInTime}
+            onChange={(e) => setForm({ ...form, checkInTime: e.target.value })}
+            className={inputCls}
+            placeholder="3:00 PM"
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Total cost $ (optional)</label>
+          <input
+            value={form.cost}
+            onChange={(e) => setForm({ ...form, cost: e.target.value })}
+            className={inputCls}
+            placeholder="842.50"
+            inputMode="decimal"
+          />
+        </div>
+      </div>
+      <div>
+        <label className={labelCls}>Listing link (optional)</label>
+        <input
+          value={form.url}
+          onChange={(e) => setForm({ ...form, url: e.target.value })}
+          className={inputCls}
+          placeholder="https://www.booking.com/…"
+        />
+      </div>
+      <div>
+        <label className={labelCls}>Neighborhood for the crew board (optional)</label>
+        <input
+          value={form.areaLabel}
+          onChange={(e) => setForm({ ...form, areaLabel: e.target.value })}
+          className={inputCls}
+          placeholder="Disney Springs"
+          maxLength={60}
+        />
+        <p className="mt-1 text-[11px] font-semibold text-ink-soft">
+          Only the area is ever shown to the crew — never the address.
+        </p>
+      </div>
+      {confirming && trip.lodging && (
+        <p className="rounded-2xl bg-amber-soft px-3.5 py-2.5 text-xs font-bold leading-snug text-amber-dark">
+          A stay is already saved ({trip.lodging.name}). Adding yours replaces it as the
+          trip&rsquo;s home base — tap Replace to confirm.
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="submit" className="btn-teal flex-1 py-2.5">
+          {confirming ? "Replace the stay" : "Add to trip"}
+        </button>
+        <button
+          type="button"
+          className="btn-ghost px-5"
+          onClick={() => {
+            setOpen(false);
+            setConfirming(false);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function LodgingTab({
   trip,
   me,
@@ -1356,6 +2240,10 @@ function LodgingTab({
       <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-extrabold tracking-tight text-ink">
         <HomeIcon className="h-5 w-5 text-coral" /> Where we&rsquo;re staying
       </h2>
+
+      <OrganizerPickCard trip={trip} me={me} nameOf={nameOf} mutate={mutate} />
+
+      <BookedStaysBlock trip={trip} me={me} mutate={mutate} />
 
       {editing ? (
         <form onSubmit={save} className="card space-y-3 p-5">
@@ -1494,8 +2382,16 @@ function LodgingTab({
           <button className="btn-teal mt-3 w-full py-2.5" onClick={startEdit}>
             + Add the stay
           </button>
+          {me?.rsvp === "in" && (
+            <p className="mt-3 px-1 text-sm font-bold text-ink">
+              You&rsquo;re in 🎉 — grab a stay near {trip.location} so you&rsquo;re with the crew:
+            </p>
+          )}
+          <Stay22Card trip={trip} />
         </div>
       )}
+
+      <AddBookingCard trip={trip} me={me} mutate={mutate} />
     </section>
   );
 }
@@ -1764,6 +2660,7 @@ function MoneyTab({
   mutate,
   passOn,
   orgIds,
+  passConfirming = false,
 }: {
   trip: Trip;
   me?: Attendee;
@@ -1771,6 +2668,8 @@ function MoneyTab({
   mutate: Mutate;
   passOn: boolean;
   orgIds: string[];
+  /** A pass payment is confirming — never re-offer Unlock (double-pay). */
+  passConfirming?: boolean;
 }) {
   const passActive = passOn && Boolean(trip.pass);
   const iAmOrg = me ? orgIds.includes(me.id) : false;
@@ -1812,7 +2711,9 @@ function MoneyTab({
   return (
     <section className="mt-5 space-y-5">
       {/* Organizer Pass unlock — organizers only; attendees never see pricing */}
-      {passOn && !trip.pass && iAmOrg && me && <PassUnlockCard slug={trip.slug} actorId={me.id} />}
+      {passOn && !trip.pass && iAmOrg && me && !passConfirming && (
+        <PassUnlockCard slug={trip.slug} actorId={me.id} />
+      )}
 
       {/* Balances */}
       <div className="card p-5">
@@ -3169,18 +4070,41 @@ interface TripActivity {
   priceNote?: string;
   emoji: string;
   url: string;
+  seasonal?: boolean;
+  seasonNote?: string;
+}
+
+interface ActivitiesData {
+  city: string;
+  browseUrl: string;
+  fallback?: boolean;
+  windowLabel?: string;
+  activities: TripActivity[];
+}
+
+/** Fire-and-forget aggregate measurement (counts only, no personal data). */
+function trackActivity(activityId: string, event: "click" | "add") {
+  fetch("/api/activity-stats", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ activityId, event }),
+    keepalive: true,
+  }).catch(() => {});
 }
 
 function ActivitiesStrip({ trip, me, mutate }: { trip: Trip; me?: Attendee; mutate: Mutate }) {
-  const [data, setData] = useState<{ city: string; browseUrl: string; activities: TripActivity[] } | null>(null);
-  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [data, setData] = useState<ActivitiesData | null>(null);
+  const [sessionAdded, setSessionAdded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let live = true;
     fetch(`/api/trips/${trip.slug}/activities`)
       .then((r) => r.json())
       .then((d) => {
-        if (live && d.enabled && Array.isArray(d.activities) && d.activities.length > 0) setData(d);
+        if (!live || !d.enabled) return;
+        // Curated catalog: show when it has activities. Fallback: show
+        // the browse card even with an empty activity list.
+        if (d.fallback || (Array.isArray(d.activities) && d.activities.length > 0)) setData(d);
       })
       .catch(() => {});
     return () => {
@@ -3188,7 +4112,26 @@ function ActivitiesStrip({ trip, me, mutate }: { trip: Trip; me?: Attendee; muta
     };
   }, [trip.slug]);
 
+  // "Added" is derived from the real schedule — an activity is in the
+  // plan when a schedule item carries its booking link (the url field,
+  // or the legacy notes format) — so the state survives reloads, is
+  // shared across the crew, and clears when the item is removed.
+  const addedIds = useMemo(() => {
+    const ids = new Set<string>(sessionAdded);
+    if (data) {
+      for (const a of data.activities) {
+        if (trip.schedule.some((s) => s.url === a.url || (s.notes ? s.notes.includes(a.url) : false))) {
+          ids.add(a.id);
+        }
+      }
+    }
+    return ids;
+  }, [data, trip.schedule, sessionAdded]);
+
   if (!data) return null;
+
+  const disclosure = "Booking through these links may earn MyVacaPlanner a commission, at no extra cost to you.";
+  const browseStatId = `browse:${data.city.toLowerCase().replace(/\s+/g, "-")}`;
 
   return (
     <div className="mb-5">
@@ -3196,68 +4139,122 @@ function ActivitiesStrip({ trip, me, mutate }: { trip: Trip; me?: Attendee; muta
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal text-lg text-white shadow-teal">🧭</span>
         <div>
           <h3 className="font-display text-2xl font-extrabold leading-tight tracking-tight text-teal-dark">Things to do in {data.city}</h3>
-          <p className="text-xs font-semibold text-ink-soft">Bookable tours &amp; activities, hand-picked for this trip.</p>
+          <p className="text-xs font-semibold text-ink-soft">
+            {data.windowLabel ? `For your dates: ${data.windowLabel} · ` : ""}
+            {data.fallback
+              ? "Bookable tours & activities at your destination."
+              : "Bookable tours & activities, hand-picked for this trip."}
+          </p>
         </div>
       </div>
-      <div className="mt-3 space-y-2.5">
-        {data.activities.map((a) => (
-          <article key={a.id} className="card flex items-center gap-3 p-4">
-            <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-mist text-3xl">{a.emoji}</span>
+      {data.fallback ? (
+        <div className="mt-3">
+          <article className="card flex items-center gap-3 p-4">
+            <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-mist text-3xl">🧭</span>
             <div className="min-w-0 flex-1">
-              <div className="font-display text-[15px] font-bold leading-tight text-ink">{a.title}</div>
-              <p className="mt-0.5 text-xs font-semibold leading-snug text-ink-soft">{a.blurb}</p>
-              <div className="mt-0.5 truncate text-xs font-bold text-ink-soft">
-                {a.meta}
-                {a.priceNote ? ` · ${a.priceNote}` : ""}
+              <div className="font-display text-[15px] font-bold leading-tight text-ink">
+                Browse everything to do in {data.city}
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <p className="mt-0.5 text-xs font-semibold leading-snug text-ink-soft">
+                We haven&apos;t hand-picked picks for {data.city} yet — the full Viator catalog for your destination is one tap away.
+              </p>
+              <div className="mt-1.5">
                 <a
-                  href={a.url}
+                  href={data.browseUrl}
                   target="_blank"
                   rel="sponsored noopener noreferrer"
+                  onClick={() => trackActivity(browseStatId, "click")}
                   className="rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40 transition hover:ring-amber"
                 >
-                  Book on Viator ↗
+                  Browse activities in {data.city} ↗
                 </a>
-                {me &&
-                  (added.has(a.id) ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-mist px-2.5 py-1 text-[11px] font-extrabold text-teal-dark">
-                      <CheckIcon className="h-3 w-3" /> In the plan
-                    </span>
-                  ) : (
-                    <button
-                      className="rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold text-teal-dark shadow-sm ring-1 ring-cream-edge transition hover:ring-amber"
-                      onClick={async () => {
-                        await mutate(
-                          `/api/trips/${trip.slug}/schedule`,
-                          "POST",
-                          {
-                            actorId: me.id,
-                            title: a.title,
-                            date: trip.startDate,
-                            time: "",
-                            location: data.city,
-                            notes: `Book on Viator: ${a.url}`,
-                          },
-                          "Added to the plan"
-                        );
-                        setAdded((s) => new Set(s).add(a.id));
-                      }}
-                    >
-                      + Add to plan
-                    </button>
-                  ))}
               </div>
             </div>
           </article>
-        ))}
-      </div>
-      <p className="mt-2.5 px-1 text-[11px] font-semibold text-ink-soft">
-        <a href={data.browseUrl} target="_blank" rel="sponsored noopener noreferrer" className="font-extrabold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
-          Browse everything to do in {data.city} on Viator ↗
-        </a>{" "}
-        · Booking through these links may earn MyVacaPlanner a commission, at no extra cost to you.
-      </p>
+          <p className="mt-2.5 px-1 text-[11px] font-semibold text-ink-soft">{disclosure}</p>
+        </div>
+      ) : (
+        <>
+          <div className="mt-3 space-y-2.5">
+            {data.activities.map((a) => (
+              <article key={a.id} className="card flex items-center gap-3 p-4">
+                <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-mist text-3xl">{a.emoji}</span>
+                <div className="min-w-0 flex-1">
+                  {a.seasonal && (
+                    <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber px-2 py-0.5 text-[11px] font-extrabold text-teal-deep">
+                      ✨ {a.seasonNote ?? "Great for your dates"}
+                    </span>
+                  )}
+                  <div className="font-display text-[15px] font-bold leading-tight text-ink">{a.title}</div>
+                  <p className="mt-0.5 text-xs font-semibold leading-snug text-ink-soft">{a.blurb}</p>
+                  <div className="mt-0.5 truncate text-xs font-bold text-ink-soft">
+                    {a.meta}
+                    {a.priceNote ? ` · ${a.priceNote}` : ""}
+                    {a.seasonal ? " · Great for your dates" : ""}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <a
+                      href={a.url}
+                      target="_blank"
+                      rel="sponsored noopener noreferrer"
+                      onClick={() => trackActivity(a.id, "click")}
+                      className="rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40 transition hover:ring-amber"
+                    >
+                      Book on Viator ↗
+                    </a>
+                    {me &&
+                      (addedIds.has(a.id) ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-teal-mist px-2.5 py-1 text-[11px] font-extrabold text-teal-dark">
+                          <CheckIcon className="h-3 w-3" /> In the plan
+                        </span>
+                      ) : (
+                        <button
+                          className="rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold text-teal-dark shadow-sm ring-1 ring-cream-edge transition hover:ring-amber"
+                          onClick={async () => {
+                            try {
+                              await mutate(
+                                `/api/trips/${trip.slug}/schedule`,
+                                "POST",
+                                {
+                                  actorId: me.id,
+                                  title: a.title,
+                                  date: trip.startDate,
+                                  time: "",
+                                  location: data.city,
+                                  notes: `${a.meta}${a.priceNote ? ` · ${a.priceNote}` : ""}`,
+                                  url: a.url,
+                                },
+                                "Added to the plan"
+                              );
+                              setSessionAdded((s) => new Set(s).add(a.id));
+                              trackActivity(a.id, "add");
+                            } catch {
+                              /* mutate already flashed the error */
+                            }
+                          }}
+                        >
+                          + Add to plan
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="mt-2.5 px-1 text-[11px] font-semibold text-ink-soft">
+            <a
+              href={data.browseUrl}
+              target="_blank"
+              rel="sponsored noopener noreferrer"
+              onClick={() => trackActivity(browseStatId, "click")}
+              className="font-extrabold text-teal-dark underline decoration-amber decoration-2 underline-offset-2"
+            >
+              Browse everything to do in {data.city} on Viator ↗
+            </a>{" "}
+            · {disclosure}
+          </p>
+        </>
+      )}
     </div>
   );
 }

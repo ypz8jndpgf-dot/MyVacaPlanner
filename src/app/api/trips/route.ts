@@ -18,12 +18,22 @@ function isMergedStub(t: Trip): boolean {
   return /merged/i.test(t.name);
 }
 
-/** List trips (summary only) for the public homepage board. */
+/**
+ * Trips cleared for the public homepage board. Real customer trips are
+ * NEVER listed: the slug is the trip's access key, so a public index of
+ * slugs hands out every key (found by the Dec 4, 2026 authorization-probe
+ * pass — the list enumerated all trips and their detail payloads carry
+ * attendee emails). Only the fictional sample trip is public by design;
+ * adding a real trip here is an owner decision, not a default.
+ */
+const SHOWCASE_SLUGS = new Set(["sample-golf-orlando"]);
+
+/** List showcase trips (summary only) for the public homepage board. */
 export async function GET() {
   const db = await loadDB();
   return NextResponse.json({
     trips: db.trips
-      .filter((t) => !isMergedStub(t))
+      .filter((t) => !isMergedStub(t) && SHOWCASE_SLUGS.has(t.slug))
       .map((t) => ({
         slug: t.slug,
         name: t.name,

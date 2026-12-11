@@ -30,9 +30,41 @@ export function passWebhookSecret(): string | undefined {
   return process.env.MVP_STRIPE_WEBHOOK_SECRET || undefined;
 }
 
-/** True when this trip has actually purchased the pass. */
+/**
+ * The owner's own addresses: the MVP_OWNER_EMAILS env list (never in this
+ * public repo) plus the two product domains — the same rule the Stripe
+ * webhook uses to keep owner purchases out of the sale alerts.
+ */
+export function isOwnerEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const e = email.trim().toLowerCase();
+  const owners = new Set(
+    (process.env.MVP_OWNER_EMAILS ?? "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  return (
+    owners.has(e) ||
+    e.endsWith("@myvacaplanner.com") ||
+    e.endsWith("@moylineai.com")
+  );
+}
+
+/**
+ * Trips the owner organizes run with the pass on, free (owner's directive,
+ * Dec 5, 2026) — he's the house. Keyed to the ORGANIZER attendee's email:
+ * a trip he merely attends is a customer's trip and stays on the normal
+ * rules. Fails closed: an organizer record without an email never comps.
+ */
+export function isOwnerTrip(trip: Trip): boolean {
+  const organizer = trip.attendees.find((a) => a.isOrganizer);
+  return isOwnerEmail(organizer?.email);
+}
+
+/** True when this trip has actually purchased the pass — or is the owner's own. */
 export function tripHasPass(trip: Trip): boolean {
-  return Boolean(trip.pass?.purchasedAt);
+  return Boolean(trip.pass?.purchasedAt) || isOwnerTrip(trip);
 }
 
 /**

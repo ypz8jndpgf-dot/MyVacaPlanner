@@ -48,9 +48,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     );
   // The buyer must be verified as the organizer's email — a forwarded link
   // can't check out a pass wearing the organizer's name.
+  const sessionEmail = await getSessionEmail();
   {
     const organizer = trip.attendees.find((a) => a.id === body.actorId);
-    if (organizer?.email && (await getSessionEmail()) !== organizer.email)
+    if (organizer?.email && sessionEmail !== organizer.email)
       return NextResponse.json({ error: VERIFY_MSG, code: "VERIFY_REQUIRED" }, { status: 403 });
   }
   if (tripHasPass(trip)) return NextResponse.json({ ok: true, alreadyPurchased: true });
@@ -74,6 +75,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   form.set("success_url", `${origin}/t/${slug}?pass=success`);
   form.set("cancel_url", `${origin}/t/${slug}?pass=cancelled`);
   form.set("client_reference_id", slug);
+  // Prefill the buyer's verified email so Stripe checkout (and the
+  // receipt) land in the right inbox — no retyping, no typo'd receipt.
+  const buyerEmail = sessionEmail ?? buyer?.email;
+  if (buyerEmail) form.set("customer_email", buyerEmail);
   form.set("metadata[tripSlug]", slug);
   form.set("metadata[buyerName]", buyer?.name ?? "Organizer");
   form.set("line_items[0][quantity]", "1");

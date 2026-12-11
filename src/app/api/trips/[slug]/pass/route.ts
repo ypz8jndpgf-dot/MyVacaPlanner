@@ -21,6 +21,12 @@ export const dynamic = "force-dynamic";
 
 const METHODS: SharePaymentMethod[] = ["venmo", "cashapp", "card", "cash"];
 
+/** Same mask the trip GET renders (a•••@domain). */
+function maskEmail(e: string): string {
+  if (!e.includes("@")) return "•••";
+  return e.replace(/^(.).*(@.*)$/, "$1•••$2");
+}
+
 type Body = {
   actorId?: string;
   action?: string;
@@ -60,7 +66,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body?.actorId || !body.action)
     return NextResponse.json({ error: "actorId and action are required" }, { status: 400 });
-  const session = await getSessionEmail();
+  const session = await getSessionEmail().catch(() => null);
 
   const result: PassResult = await updateDB((db): PassResult => {
     const trip = db.trips.find((t) => t.slug === slug);
@@ -143,11 +149,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
         const text = body.text?.trim();
         if (!text) return BAD;
         trip.announcement = { text: text.slice(0, 280), byName: actor.name, at: Date.now() };
+        trip.announcementSuppressed = false;
         return { kind: "ok", trip };
       }
       case "clear-announcement": {
         if (!organizer) return FORBIDDEN;
         delete trip.announcement;
+        // Remember the removal: on owner-comped trips the pass-upgrade
+        // banner is synthesized per-request when none is stored, so a
+        // bare delete would resurrect it on the next page load.
+        trip.announcementSuppressed = true;
+        // The synthesized stay nudge (trip GET) is dismissed the same
+        // way: if the announcement on screen was the nudge, clearing
+        // here is the organizer's dismissal of it too — otherwise it
+        // would resurrect on the next load with no way to remove it.
+        trip.stayNudgeDismissed = true;
         return { kind: "ok", trip };
       }
       case "set-lock": {
@@ -184,7 +200,47 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       return NextResponse.json({ error: "Not allowed" }, { status: 403 });
     case "bad":
       return NextResponse.json({ error: "Invalid pass action" }, { status: 400 });
-    case "ok":
-      return NextResponse.json({ trip: result.trip });
+    case "ok": {
+      // This response carries the whole trip, so it gets the same
+      // response shaping as the trip GET — no more, no less:
+      // - The Stripe session id on the pass record is a payment
+      //   internal and never leaves the server (GET rule).
+      // - A requester whose session email is not on this trip is a
+      //   non-viewer: attendee emails masked (Dec 4) and the lodging
+      //   door code + Wi-Fi password removed (B3, Dec 8, 2026). An
+      //   unclaimed (name-only) attendee id is actable by design, so
+      //   without this mask any link holder could POST a pass action
+      //   through one and receive the unmasked trip. Verified viewers
+      //   get the full trip, exactly as the GET gives them.
+      const t = result.trip;
+      const viewerOnTrip =
+        !!session &&
+        t.attendees.some(
+          (a) => a.email && a.email.toLowerCase() === session.toLowerCase(),
+        );
+      const shaped = {
+        ...t,
+        ...(t.pass
+          ? { pass: { purchasedAt: t.pass.purchasedAt, byName: t.pass.byName } }
+          : {}),
+        ...(viewerOnTrip
+          ? {}
+          : {
+              attendees: t.attendees.map((a) =>
+                a.email ? { ...a, email: maskEmail(a.email) } : a,
+              ),
+              ...(t.lodging
+                ? {
+                    lodging: {
+                      ...t.lodging,
+                      accessCode: undefined,
+                      wifiPassword: undefined,
+                    },
+                  }
+                : {}),
+            }),
+      };
+      return NextResponse.json({ trip: shaped });
+    }
   }
 }

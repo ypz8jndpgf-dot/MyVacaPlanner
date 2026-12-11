@@ -19,9 +19,11 @@ export default function TermsPage() {
         <p>
           MyVacaPlanner is a group trip planner that lives at one shareable link: crew and RSVPs,
           a shared schedule, flight arrivals, a place to stay, polls, a packing list, and expenses
-          split and settled. There is no account and no password. Your trip lives at a private
-          link, and that link is your key — anyone who has it can view the trip and add to it.
-          Treat it the way you would a password and share it only with people you trust.
+          split and settled. There is no password to create or remember: you sign in with a
+          one-time code emailed to you, and that verified email is your identity on the Planner.
+          Your trip also lives at a private link — anyone who has it can view the trip, so
+          treat the link the way you would a password and share it only with people you trust.
+          Claiming your name, organizer tools, and money tools require the email-code sign-in.
         </p>
         <p>
           Planning a trip is free, and the whole current product stays free. The only thing we
