@@ -156,26 +156,26 @@ export default function AgendaClient({ slug }: { slug: string }) {
         <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-white/60">
           Trip agenda
         </div>
-        <h1 className="mt-2 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+        <h1 className="agenda-cover-title mt-2 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
           {trip.name}
         </h1>
-        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold text-white/85">
+        <div className="agenda-cover-meta mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold text-white/85">
           <span>
             {formatDate(trip.startDate)} – {formatDate(trip.endDate)}
           </span>
           {trip.location && <span>📍 {trip.location}</span>}
           <span>
-            {inCount} in · {trip.attendees.length} in the crew
+            {inCount} of {trip.attendees.length} in
           </span>
         </div>
-        <div className="mt-6 h-1 w-16 rounded-full bg-coral" />
+        <div className="agenda-cover-bar mt-6 h-1 w-16 rounded-full bg-coral" />
       </header>
 
       {/* ------- Stay ------- */}
       {lodging && (
         <section className="agenda-section mt-8">
           <SectionTitle>Where we&rsquo;re staying</SectionTitle>
-          <div className="rounded-2xl border border-cream-edge bg-white px-5 py-4">
+          <div className="agenda-stay-card rounded-2xl border border-cream-edge bg-white px-5 py-4">
             <div className="font-display text-lg font-extrabold text-ink">{lodging.name}</div>
             {lodging.address && <div className="mt-0.5 text-sm text-ink-soft">{lodging.address}</div>}
             <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
@@ -203,7 +203,7 @@ export default function AgendaClient({ slug }: { slug: string }) {
             {flights.map((f, i) => (
               <div
                 key={f.id}
-                className={`flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 py-3 text-sm ${
+                className={`agenda-flight-row flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 py-3 text-sm ${
                   i > 0 ? "border-t border-cream-edge" : ""
                 }`}
               >
@@ -232,7 +232,7 @@ export default function AgendaClient({ slug }: { slug: string }) {
       {crew.length > 0 && (
         <section className="agenda-section mt-8">
           <SectionTitle>The crew</SectionTitle>
-          <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
+          <ul className="agenda-crew grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
             {crew.map((a) => (
               <li key={a.id} className="flex items-baseline justify-between gap-2">
                 <span className="font-semibold text-ink">
@@ -257,7 +257,7 @@ export default function AgendaClient({ slug }: { slug: string }) {
       )}
 
       {/* ------- Day by day ------- */}
-      <section className="mt-10">
+      <section className="agenda-days mt-10">
         <SectionTitle>Day by day</SectionTitle>
         {trip.schedule.length === 0 && (
           <p className="rounded-2xl border border-dashed border-cream-edge bg-white px-5 py-6 text-center text-sm text-ink-soft">
@@ -269,8 +269,8 @@ export default function AgendaClient({ slug }: { slug: string }) {
           const items = itemsByDay.get(day) ?? [];
           return (
             <div key={day} className={dayIdx > 0 ? "agenda-day mt-8" : "agenda-day mt-2"}>
-              <div className="flex items-baseline gap-3">
-                <h3 className="font-display text-xl font-extrabold tracking-tight text-ink">
+              <div className="agenda-day-header flex items-baseline gap-3">
+                <h3 className="agenda-day-title font-display text-xl font-extrabold tracking-tight text-ink">
                   {formatDate(day)}
                 </h3>
                 <span className="text-xs font-extrabold uppercase tracking-widest text-coral-dark">
@@ -279,29 +279,29 @@ export default function AgendaClient({ slug }: { slug: string }) {
                 <div className="h-px flex-1 bg-cream-edge" />
               </div>
               {items.length === 0 ? (
-                <p className="mt-3 pl-1 text-sm italic text-ink-soft">
+                <p className="agenda-free-day mt-3 pl-1 text-sm italic text-ink-soft">
                   Nothing planned — free day.
                 </p>
               ) : (
-                <ol className="relative mt-4 space-y-4 border-l-2 border-cream-edge pl-6">
+                <ol className="agenda-items relative mt-4 space-y-4 border-l-2 border-cream-edge pl-6">
                   {items.map((item) => (
                     <li key={item.id} className="agenda-item relative">
-                      <span className="absolute -left-[31px] top-1.5 h-2.5 w-2.5 rounded-full bg-coral ring-4 ring-cream" />
+                      <span className="agenda-dot absolute -left-[31px] top-1.5 h-2.5 w-2.5 rounded-full bg-coral ring-4 ring-cream" />
                       <div className="flex flex-wrap items-baseline gap-x-3">
                         {item.time && (
                           <span className="font-display text-sm font-extrabold text-teal-dark">
                             {formatTime(item.time)}
                           </span>
                         )}
-                        <span className="font-display text-base font-extrabold text-ink">
+                        <span className="agenda-item-title font-display text-base font-extrabold text-ink">
                           {item.title}
                         </span>
                       </div>
                       {item.location && (
-                        <div className="mt-0.5 text-sm text-ink-soft">📍 {item.location}</div>
+                        <div className="agenda-item-sub mt-0.5 text-sm text-ink-soft">📍 {item.location}</div>
                       )}
                       {item.notes && (
-                        <p className="mt-0.5 whitespace-pre-wrap text-sm text-ink-soft">
+                        <p className="agenda-item-sub mt-0.5 whitespace-pre-wrap text-sm text-ink-soft">
                           {item.notes}
                         </p>
                       )}
@@ -314,7 +314,7 @@ export default function AgendaClient({ slug }: { slug: string }) {
         })}
       </section>
 
-      <footer className="mt-12 border-t border-cream-edge pt-4 text-center text-xs font-bold text-ink-soft">
+      <footer className="agenda-footer mt-12 border-t border-cream-edge pt-4 text-center text-xs font-bold text-ink-soft">
         Planned with MyVacaPlanner — myvacaplanner.com
       </footer>
     </main>
@@ -323,7 +323,7 @@ export default function AgendaClient({ slug }: { slug: string }) {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="mb-3 text-[11px] font-extrabold uppercase tracking-[0.22em] text-coral-dark">
+    <h2 className="agenda-section-title mb-3 text-[11px] font-extrabold uppercase tracking-[0.22em] text-coral-dark">
       {children}
     </h2>
   );
@@ -341,22 +341,56 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Print rules: paper-white page, no site chrome or controls, cover
- * colors preserved, each itinerary day starts on a fresh page (the
- * first day flows after the cover sections), items never split.
+ * Print rules (compacted Dec 15, 2026 — owner: Nilseowicz trip printed
+ * to 6 mostly-blank pages): paper-white page, no site chrome or
+ * controls, cover colors preserved but compressed to a header band,
+ * tight type/spacing, days flow continuously (NO forced page break
+ * per day — that was the 6-page culprit), only individual items and
+ * day headers avoid splitting. Screen view is untouched.
  */
 const PRINT_CSS = `
 @media print {
-  @page { margin: 14mm; }
+  @page { size: Letter; margin: 10mm; }
   body { background: #fff !important; }
   body > header { display: none !important; }
   .no-print { display: none !important; }
-  .agenda { max-width: none !important; padding: 0 !important; }
+  .agenda { max-width: none !important; padding: 0 !important; font-size: 11px; line-height: 1.35; }
   .agenda-cover, .agenda-cover * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .agenda-section, .agenda-item { break-inside: avoid; }
-  .agenda-day + .agenda-day { break-before: page; }
+  /* Cover -> compact header band */
+  .agenda-cover { padding: 12px 16px !important; border-radius: 12px !important; }
+  .agenda-cover-title { font-size: 22px !important; margin-top: 2px !important; line-height: 1.1 !important; }
+  .agenda-cover-meta { margin-top: 4px !important; font-size: 11px !important; }
+  .agenda-cover-bar { display: none !important; }
+  /* Sections: tight rhythm */
+  .agenda-section { margin-top: 14px !important; }
+  .agenda-days { margin-top: 16px !important; }
+  .agenda-section-title { margin-bottom: 4px !important; font-size: 9px !important; }
+  .agenda-stay-card { padding: 8px 12px !important; border-radius: 10px !important; }
+  .agenda-flight-row { padding: 4px 12px !important; font-size: 11px !important; }
+  /* Crew: dense 4-column rows */
+  .agenda-crew {
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 2px 18px !important;
+    font-size: 11px !important;
+  }
+  /* Days flow; headers keep with first item, items never split */
+  .agenda-day { margin-top: 12px !important; }
+  .agenda-day-header { break-after: avoid; }
+  .agenda-day-title { font-size: 15px !important; }
+  .agenda-free-day { margin-top: 2px !important; font-size: 11px !important; }
+  .agenda-items { margin-top: 4px !important; padding-left: 16px !important; }
+  .agenda-items > li + li { margin-top: 6px !important; }
+  .agenda-item { break-inside: avoid; }
+  .agenda-dot {
+    left: -21px !important; top: 4px !important;
+    width: 7px !important; height: 7px !important;
+    box-shadow: none !important;
+  }
+  .agenda-item-title { font-size: 12.5px !important; }
+  .agenda-item-sub { font-size: 11px !important; line-height: 1.3 !important; }
+  .agenda-footer { margin-top: 14px !important; padding-top: 6px !important; }
 }
 `;

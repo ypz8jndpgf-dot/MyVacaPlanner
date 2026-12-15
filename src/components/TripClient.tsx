@@ -282,7 +282,7 @@ export default function TripClient({ slug }: { slug: string }) {
           )}
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1.5 ring-1 ring-white/20">
             <UsersIcon className="h-3.5 w-3.5" />
-            {inCount} in · {trip.attendees.length} in the crew
+            {inCount} of {trip.attendees.length} in
           </span>
           {passOn && trip.pass && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber via-amber to-amber-dark px-3 py-1.5 font-extrabold text-teal-deep shadow-md ring-1 ring-white/50">
