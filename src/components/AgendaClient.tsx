@@ -20,7 +20,15 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Trip } from "@/lib/types";
-import { dateRange, formatDate, formatTime, organizerIds } from "@/lib/logic";
+import {
+  computeBalances,
+  dateRange,
+  formatDate,
+  formatMoney,
+  formatTime,
+  organizerIds,
+  settleUp,
+} from "@/lib/logic";
 
 const RSVP_LABEL: Record<string, string> = { in: "In", maybe: "Maybe", out: "Out" };
 
@@ -112,6 +120,20 @@ export default function AgendaClient({ slug }: { slug: string }) {
   });
   const inCount = trip.attendees.filter((a) => a.rsvp === "in").length;
 
+  // All-details sections (Dec 15, 2026): every saved trip field renders
+  // compactly, only when it has data — empty means no section at all.
+  const announcement =
+    trip.announcement && !trip.announcement.auto ? trip.announcement : null;
+  const bookedStays = trip.bookedStays ?? [];
+  const transfers = trip.expenses.length > 0 ? settleUp(computeBalances(trip)) : [];
+  const expensesTotal = trip.expenses.reduce((s, e) => s + e.amountCents, 0);
+  const fundPaidIds = trip.fund
+    ? trip.attendees.filter((a) => trip.fundPayments?.[a.id])
+    : [];
+  const fundUnpaid = trip.fund
+    ? trip.attendees.filter((a) => a.rsvp === "in" && !trip.fundPayments?.[a.id])
+    : [];
+
   return (
     <main className="agenda mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
       <style>{PRINT_CSS}</style>
@@ -171,10 +193,28 @@ export default function AgendaClient({ slug }: { slug: string }) {
         <div className="agenda-cover-bar mt-6 h-1 w-16 rounded-full bg-coral" />
       </header>
 
+      {/* ------- Organizer announcement (never the auto banners) ------- */}
+      <section className="agenda-section mt-8">
+        <SectionTitle>Announcement</SectionTitle>
+        {announcement ? (
+          <div className="agenda-stay-card rounded-2xl border border-coral/40 bg-coral-soft px-5 py-4">
+            <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-coral-dark">
+              📣 From {announcement.byName}
+            </div>
+            <p className="mt-1 whitespace-pre-wrap text-sm font-semibold text-ink">
+              {announcement.text}
+            </p>
+          </div>
+        ) : (
+          <EmptyLine />
+        )}
+      </section>
+
       {/* ------- Stay ------- */}
-      {lodging && (
+      {(
         <section className="agenda-section mt-8">
           <SectionTitle>Where we&rsquo;re staying</SectionTitle>
+          {lodging && (
           <div className="agenda-stay-card rounded-2xl border border-cream-edge bg-white px-5 py-4">
             <div className="font-display text-lg font-extrabold text-ink">{lodging.name}</div>
             {lodging.address && <div className="mt-0.5 text-sm text-ink-soft">{lodging.address}</div>}
@@ -191,14 +231,39 @@ export default function AgendaClient({ slug }: { slug: string }) {
               )}
             </dl>
             {lodging.notes && <p className="mt-3 text-sm text-ink-soft">{lodging.notes}</p>}
+            {lodging.url && (
+              <div className="mt-1 text-sm text-ink-soft break-all">{lodging.url}</div>
+            )}
           </div>
+          )}
+          {!lodging && <EmptyLine />}
+          {trip.organizerPick && (
+            <p className="agenda-compact-line mt-2 text-sm text-ink-soft">
+              <span className="font-bold text-ink">⭐ Organizer&rsquo;s pick:</span>{" "}
+              {trip.organizerPick.name}
+              {trip.organizerPick.note && <> — {trip.organizerPick.note}</>}
+              {trip.organizerPick.url && (
+                <span className="break-all"> · {trip.organizerPick.url}</span>
+              )}
+            </p>
+          )}
+          {bookedStays.length > 0 && (
+            <p className="agenda-compact-line mt-1 text-sm text-ink-soft">
+              <span className="font-bold text-ink">Booked:</span>{" "}
+              {bookedStays
+                .map((b) => `${nameOf(b.attendeeId)} (${b.areaLabel})`)
+                .join(" · ")}
+            </p>
+          )}
         </section>
       )}
 
       {/* ------- Flights ------- */}
-      {flights.length > 0 && (
+      {(
         <section className="agenda-section mt-8">
           <SectionTitle>Flights</SectionTitle>
+          {flights.length === 0 && <EmptyLine />}
+          {flights.length > 0 && (
           <div className="overflow-hidden rounded-2xl border border-cream-edge bg-white">
             {flights.map((f, i) => (
               <div
@@ -225,13 +290,15 @@ export default function AgendaClient({ slug }: { slug: string }) {
               </div>
             ))}
           </div>
+          )}
         </section>
       )}
 
       {/* ------- Crew ------- */}
-      {crew.length > 0 && (
+      {(
         <section className="agenda-section mt-8">
           <SectionTitle>The crew</SectionTitle>
+          {crew.length === 0 && <EmptyLine />}
           <ul className="agenda-crew grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
             {crew.map((a) => (
               <li key={a.id} className="flex items-baseline justify-between gap-2">
@@ -314,6 +381,136 @@ export default function AgendaClient({ slug }: { slug: string }) {
         })}
       </section>
 
+      {/* ------- Expenses & splits ------- */}
+      <section className="agenda-section mt-8">
+        <SectionTitle>Expenses &amp; splits</SectionTitle>
+        {trip.expenses.length === 0 ? (
+          <EmptyLine />
+        ) : (
+          <div className="text-sm">
+            <ul className="agenda-compact-list space-y-1">
+              {[...trip.expenses]
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map((e) => (
+                  <li key={e.id} className="agenda-compact-line text-ink-soft">
+                    <span className="font-bold text-ink">{e.description}</span>{" "}
+                    {formatMoney(e.amountCents)} · paid by {nameOf(e.paidBy)} · split{" "}
+                    {e.splitAmong.length} ways · {formatDate(e.date)}
+                  </li>
+                ))}
+            </ul>
+            <p className="agenda-compact-line mt-2 font-bold text-ink">
+              Total {formatMoney(expensesTotal)}
+              {transfers.length === 0
+                ? " · all settled ✓"
+                : " · to settle: " +
+                  transfers
+                    .map(
+                      (t) =>
+                        `${nameOf(t.fromId)} → ${nameOf(t.toId)} ${formatMoney(t.amountCents)}`,
+                    )
+                    .join(" · ")}
+            </p>
+            {trip.payments.length > 0 && (
+              <p className="agenda-compact-line mt-1 text-ink-soft">
+                Paid back:{" "}
+                {trip.payments
+                  .map(
+                    (p) =>
+                      `${nameOf(p.fromId)} → ${nameOf(p.toId)} ${formatMoney(p.amountCents)}`,
+                  )
+                  .join(" · ")}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* ------- Group fund ------- */}
+      <section className="agenda-section mt-8">
+        <SectionTitle>Group fund</SectionTitle>
+        {!trip.fund ? (
+          <EmptyLine />
+        ) : (
+          <p className="agenda-compact-line text-sm text-ink-soft">
+            <span className="font-bold text-ink">{trip.fund.label}</span> ·{" "}
+            {formatMoney(trip.fund.perPersonCents)} per person · paid:{" "}
+            {fundPaidIds.length > 0
+              ? fundPaidIds.map((a) => a.name).join(", ")
+              : "nobody yet"}
+            {fundUnpaid.length > 0 && (
+              <> · still to chip in: {fundUnpaid.map((a) => a.name).join(", ")}</>
+            )}
+          </p>
+        )}
+      </section>
+
+      {/* ------- Shopping ------- */}
+      <section className="agenda-section mt-8">
+        <SectionTitle>Shopping list</SectionTitle>
+        {trip.shopping.length === 0 ? (
+          <EmptyLine />
+        ) : (
+          <ul className="agenda-checklist grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            {trip.shopping.map((i) => (
+              <li key={i.id} className={i.checked ? "text-ink-soft line-through" : "text-ink"}>
+                {i.checked ? "☑" : "☐"} {i.name}
+                {i.quantity && <span className="text-ink-soft"> ×{i.quantity}</span>}
+                {i.note && <span className="text-ink-soft"> ({i.note})</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* ------- Packing ------- */}
+      <section className="agenda-section mt-8">
+        <SectionTitle>Packing / to-bring</SectionTitle>
+        {trip.packing.length === 0 ? (
+          <EmptyLine />
+        ) : (
+          <ul className="agenda-checklist grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            {trip.packing.map((i) => (
+              <li key={i.id} className={i.checked ? "text-ink-soft line-through" : "text-ink"}>
+                {i.checked ? "☑" : "☐"} {i.name}
+                {i.quantity && <span className="text-ink-soft"> ×{i.quantity}</span>}
+                {i.assignedTo && (
+                  <span className="text-ink-soft"> — {nameOf(i.assignedTo)}</span>
+                )}
+                {i.note && <span className="text-ink-soft"> ({i.note})</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* ------- Polls ------- */}
+      <section className="agenda-section mt-8">
+        <SectionTitle>Polls</SectionTitle>
+        {trip.polls.length === 0 ? (
+          <EmptyLine />
+        ) : (
+          <ul className="agenda-compact-list space-y-1.5 text-sm">
+            {trip.polls.map((poll) => {
+              const max = Math.max(0, ...poll.options.map((o) => o.votes.length));
+              return (
+                <li key={poll.id} className="agenda-compact-line text-ink-soft">
+                  <span className="font-bold text-ink">{poll.question}</span>
+                  {poll.closed && <span className="font-bold text-coral-dark"> (closed)</span>}{" "}
+                  —{" "}
+                  {poll.options
+                    .map(
+                      (o) =>
+                        `${o.text} ${o.votes.length}${poll.closed && o.votes.length === max && max > 0 ? " 🏆" : ""}`,
+                    )
+                    .join(" · ")}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       <footer className="agenda-footer mt-12 border-t border-cream-edge pt-4 text-center text-xs font-bold text-ink-soft">
         Planned with MyVacaPlanner — myvacaplanner.com
       </footer>
@@ -327,6 +524,10 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
       {children}
     </h2>
   );
+}
+
+function EmptyLine() {
+  return <p className="agenda-empty text-sm italic text-ink-soft">Nothing saved yet.</p>;
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -391,6 +592,14 @@ const PRINT_CSS = `
   }
   .agenda-item-title { font-size: 12.5px !important; }
   .agenda-item-sub { font-size: 11px !important; line-height: 1.3 !important; }
+  .agenda-empty { font-size: 11px !important; margin: 0 !important; }
+  .agenda-compact-line { font-size: 11px !important; line-height: 1.3 !important; }
+  .agenda-compact-list > li + li { margin-top: 2px !important; }
+  .agenda-checklist {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 2px 18px !important;
+    font-size: 11px !important;
+  }
   .agenda-footer { margin-top: 14px !important; padding-top: 6px !important; }
 }
 `;
