@@ -250,6 +250,13 @@ export default function TripClient({ slug }: { slug: string }) {
               </div>
             )}
           </div>
+          <Link
+            href={`/t/${slug}/agenda`}
+            className="btn-ghost shrink-0 px-4 py-3 text-sm"
+            title="Printable agenda — print it or save as PDF"
+          >
+            Agenda 🖨️
+          </Link>
           <ShareButton slug={slug} />
         </div>
 
