@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Trip } from "@/lib/types";
+import { categoryIcon } from "@/lib/schedule-presets";
 import {
   computeBalances,
   dateRange,
@@ -361,6 +362,7 @@ export default function AgendaClient({ slug }: { slug: string }) {
                           </span>
                         )}
                         <span className="agenda-item-title font-display text-base font-extrabold text-ink">
+                          {categoryIcon(item.category) ? `${categoryIcon(item.category)} ` : ""}
                           {item.title}
                         </span>
                       </div>

@@ -3,6 +3,7 @@ import { isOrganizerId } from "@/lib/logic";
 import { tripHasPass } from "@/lib/pass";
 import { newId, updateDB } from "@/lib/store";
 import type { ScheduleItem, Trip } from "@/lib/types";
+import { cleanCategory } from "@/lib/schedule-presets";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     location?: string;
     notes?: string;
     url?: string;
+    category?: string;
   } | null;
   if (!body?.actorId || !body.title?.trim() || !body.date)
     return NextResponse.json({ error: "actorId, title and date are required" }, { status: 400 });
@@ -60,6 +62,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       location: body.location?.trim() || undefined,
       notes: body.notes?.trim() || undefined,
       url: cleanUrl(body.url),
+      category: cleanCategory(body.category),
       createdBy: body.actorId!,
       createdAt: Date.now(),
     };
@@ -89,6 +92,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     location?: string;
     notes?: string;
     url?: string;
+    category?: string;
   } | null;
   if (!body?.id || !body.actorId)
     return NextResponse.json({ error: "id and actorId are required" }, { status: 400 });
@@ -107,6 +111,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
     if (body.location !== undefined) item.location = body.location.trim() || undefined;
     if (body.notes !== undefined) item.notes = body.notes.trim() || undefined;
     if (body.url !== undefined) item.url = cleanUrl(body.url);
+    if (body.category !== undefined) item.category = cleanCategory(body.category);
     return { trip };
   });
 

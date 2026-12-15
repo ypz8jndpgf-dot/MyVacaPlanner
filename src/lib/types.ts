@@ -28,6 +28,10 @@ export interface ScheduleItem {
    *  (the affiliate-tracked Viator product URL). Rendered as a
    *  "Book on Viator" chip; also how the strip knows it's added. */
   url?: string;
+  /** Preset category key (golf/dining/stay/…) when the title came
+   *  from a suggestion chip; cleared when edited away. See
+   *  lib/schedule-presets.ts. Absent on free-text/legacy items. */
+  category?: string;
   createdBy: string; // attendee id
   createdAt: number;
 }

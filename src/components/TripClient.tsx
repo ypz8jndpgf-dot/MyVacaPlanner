@@ -7,6 +7,8 @@ import type { Attendee, Expense, Flight, LodgingInfo, PackingItem, Poll, Rsvp, S
 import VerifyEmail from "@/components/VerifyEmail";
 import SignOutButton from "@/components/SignOutButton";
 import LocationInput from "@/components/LocationInput";
+import SuggestInput, { type Suggestion } from "@/components/SuggestInput";
+import { LOCATION_PRESETS, TITLE_PRESETS, TOP_TITLE_PRESETS, presetCategoryForTitle } from "@/lib/schedule-presets";
 import { computeBalances, dateRange, formatDate, formatMoney, formatTime, organizerIds, settleUp, shareCentsFor } from "@/lib/logic";
 import { stay22PickLink, stay22SearchLink } from "@/lib/stay22";
 import {
@@ -1281,9 +1283,9 @@ function ScheduleTab({
   const passActive = passOn && Boolean(trip.pass);
   const locked = passActive && Boolean(trip.itineraryLocked);
   const iAmOrg = me ? orgIds.includes(me.id) : false;
-  const [form, setForm] = useState({ title: "", date: trip.startDate, time: "", location: "", notes: "" });
+  const [form, setForm] = useState({ title: "", category: "", date: trip.startDate, time: "", location: "", notes: "" });
   const [editing, setEditing] = useState<ScheduleItem | null>(null);
-  const [editForm, setEditForm] = useState({ title: "", date: "", time: "", location: "", notes: "" });
+  const [editForm, setEditForm] = useState({ title: "", category: "", date: "", time: "", location: "", notes: "" });
   const days = useMemo(() => dateRange(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
   const byDay = useMemo(() => {
     const map = new Map<string, ScheduleItem[]>();
@@ -1298,10 +1300,44 @@ function ScheduleTab({
   const extraDays = [...byDay.keys()].filter((d) => !days.includes(d)).sort();
   const allDays = [...days, ...extraDays];
 
+  // Predictive chips: presets + titles/locations already used on this
+  // trip (deduped). Free text always allowed.
+  const titleSuggestions = useMemo<Suggestion[]>(() => {
+    const seen = new Set(TITLE_PRESETS.map((p) => p.label.toLowerCase()));
+    const used: Suggestion[] = [];
+    for (const item of trip.schedule) {
+      const key = item.title.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      used.push({ label: item.title.trim(), value: item.category });
+    }
+    return [
+      ...TITLE_PRESETS.map((p) => ({ label: p.label, icon: p.icon, value: p.category })),
+      ...used,
+    ];
+  }, [trip.schedule]);
+  const locationSuggestions = useMemo<Suggestion[]>(() => {
+    const seen = new Set<string>();
+    const used: Suggestion[] = [];
+    const add = (label?: string, icon?: string) => {
+      const t = label?.trim();
+      if (!t || seen.has(t.toLowerCase())) return;
+      seen.add(t.toLowerCase());
+      used.push({ label: t, icon });
+    };
+    for (const item of trip.schedule) add(item.location, "📍");
+    add(trip.lodging?.name, "🏨");
+    add(trip.lodging?.address, "🏨");
+    add(trip.location, "📍");
+    for (const p of LOCATION_PRESETS) add(p.label, p.icon);
+    return used;
+  }, [trip.schedule, trip.lodging, trip.location]);
+
   function startEdit(item: ScheduleItem) {
     setEditing(item);
     setEditForm({
       title: item.title,
+      category: item.category ?? "",
       date: item.date,
       time: item.time ?? "",
       location: item.location ?? "",
@@ -1312,7 +1348,7 @@ function ScheduleTab({
   async function submitAdd(e: React.FormEvent) {
     e.preventDefault();
     await mutate(`/api/trips/${trip.slug}/schedule`, "POST", { actorId: me!.id, ...form }, "Added to the plan");
-    setForm({ title: "", date: trip.startDate, time: "", location: "", notes: "" });
+    setForm({ title: "", category: "", date: trip.startDate, time: "", location: "", notes: "" });
   }
 
   async function submitEdit(e: React.FormEvent) {
@@ -1364,11 +1400,15 @@ function ScheduleTab({
                     <form onSubmit={submitEdit} className="space-y-2.5">
                       <div>
                         <label className={labelCls}>What&apos;s happening?</label>
-                        <input
+                        <SuggestInput
                           required
                           autoFocus
                           value={editForm.title}
-                          onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                          suggestions={titleSuggestions}
+                          emptySuggestions={TOP_TITLE_PRESETS.map((p) => ({ label: p.label, icon: p.icon, value: p.category }))}
+                          onChange={(title, picked) =>
+                            setEditForm({ ...editForm, title, category: picked ?? presetCategoryForTitle(title) ?? "" })
+                          }
                           className={inputCls}
                         />
                       </div>
@@ -1395,9 +1435,10 @@ function ScheduleTab({
                       </div>
                       <div>
                         <label className={labelCls}>Where? (optional)</label>
-                        <input
+                        <SuggestInput
                           value={editForm.location}
-                          onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                          suggestions={locationSuggestions}
+                          onChange={(location) => setEditForm({ ...editForm, location })}
                           className={inputCls}
                         />
                       </div>
@@ -1592,8 +1633,13 @@ function ScheduleTab({
           <div className="mt-3 space-y-3.5">
             <div>
               <label className={labelCls}>What&apos;s happening?</label>
-              <input required placeholder="Tee time, dinner, poker night…" value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputCls} />
+              <SuggestInput required placeholder="Tee time, dinner, poker night…" value={form.title}
+                suggestions={titleSuggestions}
+                emptySuggestions={TOP_TITLE_PRESETS.map((p) => ({ label: p.label, icon: p.icon, value: p.category }))}
+                onChange={(title, picked) =>
+                  setForm({ ...form, title, category: picked ?? presetCategoryForTitle(title) ?? "" })
+                }
+                className={inputCls} />
             </div>
             <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
@@ -1609,8 +1655,10 @@ function ScheduleTab({
             </div>
             <div>
               <label className={labelCls}>Where? (optional)</label>
-              <input placeholder="Course, restaurant, the house…" value={form.location}
-                onChange={(e) => setForm({ ...form, location: e.target.value })} className={inputCls} />
+              <SuggestInput placeholder="Course, restaurant, the house…" value={form.location}
+                suggestions={locationSuggestions}
+                onChange={(location) => setForm({ ...form, location })}
+                className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Good-to-knows (optional)</label>
