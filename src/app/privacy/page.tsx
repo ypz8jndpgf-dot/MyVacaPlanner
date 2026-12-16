@@ -108,8 +108,10 @@ export default function PrivacyPage() {
       <LegalSection title="Children">
         <p>
           MyVacaPlanner is a trip-planning service for adults organizing group travel and is not
-          directed at children under 13. Please do not add a child&rsquo;s personal information
-          to a trip.
+          directed at children under 13, and children don&rsquo;t need accounts. If kids are part
+          of the trip — family reunions especially — a first name on the roster for headcounts is
+          fine; please don&rsquo;t add a child&rsquo;s email, phone, flight details, or other
+          personal information.
         </p>
       </LegalSection>
 
