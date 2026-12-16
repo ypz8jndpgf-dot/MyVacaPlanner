@@ -61,7 +61,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     if (!src) return null;
     const actor = src.attendees.find((a) => a.id === body.actorId);
     if (!actor || !isOrganizerId(src, body.actorId)) return "forbidden" as const;
-    if (actor.email && session !== actor.email) return "verify" as const;
+    // Stricter than the legacy organizer gate: cloning copies the whole
+    // crew's emails into a new trip, so the organizer must be verified
+    // as their own email — a legacy no-email organizer record is not
+    // enough (any link holder could act as it).
+    if (!actor.email || session !== actor.email) return "verify" as const;
 
     const now = Date.now();
     const idMap = new Map<string, string>();
