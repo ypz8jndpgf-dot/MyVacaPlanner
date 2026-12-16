@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/logic";
 import VerifyEmail from "@/components/VerifyEmail";
 import SignOutButton from "@/components/SignOutButton";
 import LocationInput from "@/components/LocationInput";
+import TestimonialsSection from "@/components/TestimonialsSection";
 import {
   ArrowRightIcon,
   CalendarIcon,
@@ -601,6 +602,10 @@ export default function HomePage() {
           </p>
         </section>
 
+        {/* Approved testimonials only; renders nothing until the first
+            real story is approved — never seeded. */}
+        <TestimonialsSection />
+
         <footer className="px-4 pb-2 pt-2 text-center">
           <p className="text-xs font-semibold text-ink-soft">
             MyVacaPlanner · the link is the key — share it only with your crew
@@ -618,6 +623,8 @@ export default function HomePage() {
             <a href="/privacy" className="underline decoration-dotted underline-offset-2">Privacy</a>
             {" · "}
             <a href="/refunds" className="underline decoration-dotted underline-offset-2">Refunds</a>
+            {" · "}
+            <a href="/share-your-story" className="underline decoration-dotted underline-offset-2">Share your trip story</a>
           </p>
         </footer>
       </div>

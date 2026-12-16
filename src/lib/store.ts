@@ -135,6 +135,7 @@ function serialize<T>(fn: () => Promise<T>): Promise<T> {
 export async function loadDB(): Promise<DB> {
   const db = useRedis ? await redisLoad() : await fileLoad();
   if (db && Array.isArray(db.trips)) {
+    if (!Array.isArray(db.testimonials)) db.testimonials = [];
     // Normalize older trips so missing collections (e.g. shopping, added
     // later) default to empty arrays instead of crashing consumers.
     for (const t of db.trips) {

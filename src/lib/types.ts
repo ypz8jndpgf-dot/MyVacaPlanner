@@ -258,8 +258,41 @@ export interface Trip {
   itineraryLocked?: boolean;
 }
 
+export type TestimonialTripType =
+  | "golf"
+  | "bachelorette"
+  | "reunion"
+  | "family"
+  | "other";
+
+/**
+ * A customer testimonial submission (Dec 15, 2026). Pending by default;
+ * only owner-approved entries ever render publicly, and only as first
+ * name + last initial + trip type/destination — email is for follow-up
+ * and is never published. Never seeded: an empty list means the
+ * homepage section simply doesn't render.
+ */
+export interface Testimonial {
+  id: string;
+  /** Display name as submitted, e.g. "Sarah M." (capped, single line). */
+  name: string;
+  tripType: TestimonialTripType;
+  destination: string;
+  quote: string;
+  /** Optional 1-5 stars. */
+  rating?: number;
+  /** Follow-up only — never published. */
+  email?: string;
+  /** Submitter checked "you may publish this". Required to approve. */
+  permission: boolean;
+  status: "pending" | "approved" | "rejected";
+  createdAt: number;
+  reviewedAt?: number;
+}
+
 export interface DB {
   trips: Trip[];
+  testimonials?: Testimonial[];
   /** Geocode cache: query string -> coordinates (Nominatim results). */
   geo?: Record<string, { lat: number; lon: number }>;
   /** Activity-strip measurement: catalog activity id (or "browse:<city>"

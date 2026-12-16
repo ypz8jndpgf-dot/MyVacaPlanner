@@ -408,6 +408,7 @@ export default function TripClient({ slug }: { slug: string }) {
 
       {me && me.isOrganizer && <TripDetailsEditor trip={trip} me={me} mutate={mutate} />}
       {me && organizerIds(trip).includes(me.id) && <RunItBackCard trip={trip} me={me} />}
+      <PostTripStoryPrompt trip={trip} />
 
       {passOn && trip.pass && trip.announcement?.auto === "pass-upgrade" && (
         <PremiumUpgradePopup trip={trip} />
@@ -908,6 +909,56 @@ function PremiumUpgradePopup({ trip }: { trip: Trip }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Post-trip testimonial prompt (Dec 15, 2026): once the end date has
+ *  passed, invite a story for the homepage. Dismissible per device;
+ *  submissions land pending and publish only after owner approval. */
+function PostTripStoryPrompt({ trip }: { trip: Trip }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (trip.endDate >= today) return;
+    try {
+      if (!localStorage.getItem(`mvp:story-prompt:${trip.slug}`)) setShow(true);
+    } catch {
+      /* storage unavailable — skip rather than nag every visit */
+    }
+  }, [trip.slug, trip.endDate]);
+  if (!show) return null;
+  function dismiss() {
+    try {
+      localStorage.setItem(`mvp:story-prompt:${trip.slug}`, "1");
+    } catch {
+      /* non-fatal */
+    }
+    setShow(false);
+  }
+  return (
+    <section className="card mt-5 flex items-start gap-3 p-5" role="status">
+      <span className="text-2xl" aria-hidden>💬</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-lg font-extrabold leading-snug text-teal-deep">
+          How was {trip.name}?
+        </p>
+        <p className="mt-0.5 text-sm font-semibold text-ink-soft">
+          If the one link made planning easier, a two-sentence story helps the next
+          organizer find us.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href="/share-your-story" onClick={dismiss} className="btn-coral px-5 py-2.5 text-sm">
+            Share your trip story
+          </Link>
+          <button
+            onClick={dismiss}
+            className="rounded-full bg-cream-deep px-4 py-2.5 text-sm font-bold text-ink-soft"
+          >
+            No thanks
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
