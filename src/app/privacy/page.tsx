@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Privacy Policy — MyVacaPlanner",
   description:
     "Your trip data is stored only to run your trip. We never sell personal data, and you can ask us to delete a trip at any time.",
+  alternates: { canonical: "/privacy" },
 };
 
 export default function PrivacyPage() {

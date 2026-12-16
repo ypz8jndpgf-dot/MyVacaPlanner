@@ -377,7 +377,7 @@ export default function TripClient({ slug }: { slug: string }) {
             ⭐ Organizer Pass confirmed — thank you!
           </p>
           <p className="mt-1 text-sm font-semibold text-ink-soft">
-            The money tools are unlocked for this trip. One payment, no subscription, nothing
+            Paid-up tracking, the group fund, and co-organizers are unlocked for this trip. One payment, no subscription, nothing
             charged to your crew.
           </p>
           <button onClick={() => setPassReturn(null)} className="btn-teal mt-3 px-5 py-2.5 text-sm">
@@ -407,6 +407,7 @@ export default function TripClient({ slug }: { slug: string }) {
       )}
 
       {me && me.isOrganizer && <TripDetailsEditor trip={trip} me={me} mutate={mutate} />}
+      {me && organizerIds(trip).includes(me.id) && <RunItBackCard trip={trip} me={me} />}
 
       {passOn && trip.pass && trip.announcement?.auto === "pass-upgrade" && (
         <PremiumUpgradePopup trip={trip} />
@@ -2767,7 +2768,7 @@ function MoneyTab({
     <section className="mt-5 space-y-5">
       {/* Organizer Pass unlock — organizers only; attendees never see pricing */}
       {passOn && !trip.pass && iAmOrg && me && !passConfirming && (
-        <PassUnlockCard slug={trip.slug} actorId={me.id} />
+        <PainMomentPassPrompt trip={trip} actorId={me.id} transfers={transfers} nameOf={nameOf} />
       )}
 
       {/* Balances */}
@@ -3496,6 +3497,240 @@ function PassControlsCard({
   );
 }
 
+
+/* ---------------- Run it back (clone) ---------------- */
+
+/** Default name for a cloned trip: "Moyapalooza — Round 2", then 3, 4… */
+function roundName(name: string): string {
+  const m = /^(.*) — Round (\d+)$/.exec(name.trim());
+  return m ? `${m[1]} — Round ${Number(m[2]) + 1}` : `${name.trim()} — Round 2`;
+}
+
+/** Same dates next year — the annual-trip default. */
+function plusOneYear(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(y + 1, m - 1, d));
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * "Run it back" (Dec 15, 2026): organizer-only clone for next time.
+ * Crew, destination, schedule template (shifted to the new dates) and
+ * lists carry over; flights, money, stays and the Organizer Pass do
+ * not — the modal says so plainly before anything is created.
+ */
+function RunItBackCard({ trip, me }: { trip: Trip; me: Attendee }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState({ name: "", startDate: "", endDate: "" });
+
+  function start() {
+    setForm({
+      name: roundName(trip.name),
+      startDate: plusOneYear(trip.startDate),
+      endDate: plusOneYear(trip.endDate),
+    });
+    setError("");
+    setOpen(true);
+  }
+
+  async function clone(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim()) return setError("Give the new trip a name.");
+    if (form.endDate < form.startDate) return setError("End date must be on or after the start date.");
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api(`/api/trips/${trip.slug}/clone`, "POST", {
+        actorId: me.id,
+        name: form.name.trim(),
+        startDate: form.startDate,
+        endDate: form.endDate,
+      });
+      // Land on the new trip already claimed as the organizer.
+      localStorage.setItem(`mvp:me:${data.slug}`, data.organizerId);
+      const mine: string[] = JSON.parse(localStorage.getItem("mvp:trips") ?? "[]");
+      localStorage.setItem("mvp:trips", JSON.stringify([...new Set([...mine, data.slug])]));
+      window.location.href = `/t/${data.slug}`;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't clone the trip — try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="card mt-3 flex items-center justify-between gap-3 p-4">
+        <div className="min-w-0">
+          <div className="font-display text-[15px] font-bold text-teal-dark">🔁 Run it back</div>
+          <div className="text-xs font-semibold text-ink-soft">
+            Same crew, same plan — clone this trip for next time in one tap.
+          </div>
+        </div>
+        <button
+          className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-teal-dark shadow-sm ring-1 ring-cream-edge transition hover:ring-amber"
+          onClick={start}
+        >
+          clone trip
+        </button>
+      </div>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Run it back — clone this trip"
+          onClick={() => !busy && setOpen(false)}
+        >
+          <form
+            onSubmit={clone}
+            className="tab-fade max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-2xl font-extrabold tracking-tight text-teal-deep">
+              🔁 Run it back
+            </h3>
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className={labelCls}>New trip name</label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+                <div>
+                  <label className={labelCls}>Touchdown day</label>
+                  <input
+                    type="date"
+                    required
+                    value={form.startDate}
+                    onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Heading home</label>
+                  <input
+                    type="date"
+                    required
+                    value={form.endDate}
+                    onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 space-y-2 text-sm font-semibold text-ink">
+              <p>
+                <span className="font-extrabold text-teal-dark">Carries over:</span> the crew (
+                {trip.attendees.length} people, RSVPs reset to “maybe”), {trip.location || "the destination"},
+                the schedule shifted to the new dates, and the shopping &amp; packing lists reset
+                unchecked.
+              </p>
+              <p>
+                <span className="font-extrabold text-teal-dark">Starts fresh:</span> flights,
+                expenses &amp; splits, the stay, announcements — and the Organizer Pass (the new
+                trip needs its own).
+              </p>
+            </div>
+            {error && (
+              <p className="mt-3 rounded-2xl bg-coral-soft px-4 py-2.5 text-sm font-bold text-coral-dark">
+                {error}
+              </p>
+            )}
+            <button type="submit" disabled={busy} className="btn-teal mt-5 w-full py-3 disabled:opacity-60">
+              {busy ? "Cloning your trip…" : "Clone it — new trip, same crew"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="mt-2 w-full py-2 text-sm font-bold text-ink-soft disabled:opacity-60"
+              onClick={() => setOpen(false)}
+            >
+              Not now
+            </button>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ---------------- Pain-moment Organizer Pass prompt ---------------- */
+
+/**
+ * Sell the pass at the moment of pain (Dec 15, 2026): once a free trip
+ * has real money outstanding, name the largest debtor and the amount —
+ * "Stop chasing Dave for $340" — instead of abstract "money tools".
+ * Organizer-only (attendees never see pricing). Dismissible; the
+ * dismissal is keyed to the exact debtor+amount state, so it stays
+ * gone until the money picture actually changes. Before any expense
+ * exists there is no pain yet, so the generic unlock card shows.
+ */
+function PainMomentPassPrompt({
+  trip,
+  actorId,
+  transfers,
+  nameOf,
+}: {
+  trip: Trip;
+  actorId: string;
+  transfers: { fromId: string; toId: string; amountCents: number }[];
+  nameOf: (id: string) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(true); // until localStorage read
+  const largest = transfers.length
+    ? [...transfers].sort((a, b) => b.amountCents - a.amountCents)[0]
+    : null;
+  const stateKey = largest
+    ? `${largest.fromId}:${largest.amountCents}`
+    : trip.expenses.length > 0
+      ? "first-expense"
+      : "none";
+  const storageKey = `mvp:pass-prompt-dismissed:${trip.slug}`;
+
+  useEffect(() => {
+    setDismissed(localStorage.getItem(storageKey) === stateKey);
+  }, [storageKey, stateKey]);
+
+  if (trip.expenses.length === 0) return <PassUnlockCard slug={trip.slug} actorId={actorId} />;
+  if (dismissed) return null;
+
+  const debtorFirst = largest ? nameOf(largest.fromId).split(" ")[0] : null;
+  return (
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-deep via-teal to-teal-light p-5 shadow-teal">
+      <button
+        aria-label="Dismiss"
+        className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-sm font-extrabold text-white transition hover:bg-white/25"
+        onClick={() => {
+          localStorage.setItem(storageKey, stateKey);
+          setDismissed(true);
+        }}
+      >
+        ✕
+      </button>
+      <h3 className="pr-10 font-display text-2xl font-extrabold leading-tight tracking-tight text-white">
+        {largest
+          ? `Stop chasing ${debtorFirst} for ${formatMoney(largest.amountCents)}`
+          : "First split logged — who's actually paid?"}
+      </h3>
+      <p className="mt-1 text-sm font-semibold text-teal-mist">
+        The Organizer Pass tracks who&apos;s paid each split, so settle-up stops being a group-chat
+        investigation. $19.99 one-time for this trip — your crew never pays a cent.
+      </p>
+      <button onClick={() => setOpen(true)} className="btn-amber pass-pulse mt-4 w-full py-3">
+        Unlock the Organizer Pass · $19.99
+      </button>
+      {open && <PassBenefitsModal slug={trip.slug} actorId={actorId} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
 /**
  * The one and only place pricing appears: organizers of a trip without
  * a pass, on the Money tab, while the pass is switched on. Attendees
@@ -3592,7 +3827,7 @@ function PassBenefitsModal({
           </span>
         </div>
         <p className="mt-1 text-sm font-semibold text-ink-soft">
-          Your trip works fully without it — the pass adds the organizer&apos;s money tools:
+          Your trip works fully without it — the pass stops the chasing:
         </p>
         <ul className="mt-4 space-y-2.5">
           {benefits.map((b) => (
@@ -3658,9 +3893,9 @@ function PassUnlockCard({ slug, actorId }: { slug: string; actorId: string }) {
         </span>
       </div>
       <p className="mt-1 text-sm font-semibold text-teal-mist">
-        Optional — this trip works fully without it. The pass adds the money tools: see who&apos;s
-        actually paid each split, run a group fund for the big shared costs, add co-organizers,
-        pin an announcement, and lock the itinerary when it&apos;s final.
+        Optional — this trip works fully without it. The pass stops the chasing: see who&apos;s
+        actually paid each split instead of hunting Venmo screenshots, run a group fund for the
+        big shared costs, add co-organizers, pin an announcement, and lock the itinerary.
       </p>
       <button onClick={unlock} disabled={busy} className="btn-amber pass-pulse mt-4 w-full py-3 disabled:opacity-60">
         {busy ? "Opening secure checkout…" : "Unlock the pass for this trip"}

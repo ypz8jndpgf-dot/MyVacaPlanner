@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "Terms of Service — MyVacaPlanner",
   description:
     "The terms for MyVacaPlanner: the free trip planner, the optional $19.99 one-time Organizer Pass, refunds, and how disputes are handled.",
+  alternates: { canonical: "/terms" },
 };
 
 export default function TermsPage() {

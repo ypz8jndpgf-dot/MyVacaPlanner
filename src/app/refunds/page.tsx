@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Refund Policy — MyVacaPlanner",
   description:
     "A pass is refundable if the trip is cancelled before its start date. Otherwise sales are final — except when the failure is ours.",
+  alternates: { canonical: "/refunds" },
 };
 
 export default function RefundsPage() {
