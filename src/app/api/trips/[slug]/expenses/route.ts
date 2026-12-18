@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { actorGate, getSessionEmail, VERIFY_MSG } from "@/lib/auth";
 import { newId, updateDB } from "@/lib/store";
-import type { Expense } from "@/lib/types";
+import type { Expense, ReceiptDetail } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +15,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     paidBy?: string;
     splitAmong?: string[];
     date?: string;
+    shares?: Record<string, number>;
+    receipt?: ReceiptDetail;
   } | null;
   if (
     !body?.actorId ||
@@ -41,12 +43,62 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     if (actorGate(trip, body.actorId, session) === "verify") return "verify" as const;
     const split = [...new Set(body.splitAmong!)].filter((id) => ids.has(id));
     if (split.length === 0) return "forbidden" as const;
+    // Unequal shares (receipt snap-split): every key a split member,
+    // non-negative integer cents, summing EXACTLY to the amount.
+    let shares: Record<string, number> | undefined;
+    if (body.shares !== undefined) {
+      if (typeof body.shares !== "object" || body.shares === null || Array.isArray(body.shares))
+        return "badshares" as const;
+      shares = {};
+      let sum = 0;
+      for (const [id, cents] of Object.entries(body.shares)) {
+        if (!split.includes(id) || !Number.isInteger(cents) || cents < 0 || cents > body.amountCents!)
+          return "badshares" as const;
+        if (cents > 0) shares[id] = cents;
+        sum += cents;
+      }
+      if (sum !== body.amountCents) return "badshares" as const;
+      if (Object.keys(shares).length === 0) return "badshares" as const;
+    }
+    // Itemized receipt detail: bounded, attendee ids only, and its
+    // items + tax + tip must reconcile to the expense amount.
+    let receipt: ReceiptDetail | undefined;
+    if (body.receipt !== undefined) {
+      const r = body.receipt;
+      if (!r || !Array.isArray(r.items) || r.items.length === 0 || r.items.length > 60)
+        return "badshares" as const;
+      if (!Number.isInteger(r.taxCents) || r.taxCents < 0 || !Number.isInteger(r.tipCents) || r.tipCents < 0)
+        return "badshares" as const;
+      let sum = r.taxCents + r.tipCents;
+      const items = [];
+      for (const it of r.items) {
+        if (!it || typeof it.name !== "string" || !it.name.trim() || it.name.length > 80)
+          return "badshares" as const;
+        if (!Number.isInteger(it.amountCents) || it.amountCents < 0 || it.amountCents > body.amountCents!)
+          return "badshares" as const;
+        if (!Array.isArray(it.assignedTo) || it.assignedTo.length === 0 || it.assignedTo.length > 50)
+          return "badshares" as const;
+        const assigned = [...new Set(it.assignedTo)].filter((id) => ids.has(id));
+        if (assigned.length !== it.assignedTo.length) return "badshares" as const;
+        sum += it.amountCents;
+        items.push({ name: it.name.trim(), amountCents: it.amountCents, assignedTo: assigned });
+      }
+      if (sum !== body.amountCents) return "badshares" as const;
+      receipt = {
+        merchant: typeof r.merchant === "string" ? r.merchant.trim().slice(0, 80) || undefined : undefined,
+        items,
+        taxCents: r.taxCents,
+        tipCents: r.tipCents,
+      };
+    }
     const expense: Expense = {
       id: newId("exp"),
-      description: body.description!.trim(),
+      description: body.description!.trim().slice(0, 120),
       amountCents: body.amountCents!,
       paidBy: body.paidBy!,
       splitAmong: split,
+      ...(shares ? { shares } : {}),
+      ...(receipt ? { receipt } : {}),
       date: body.date || trip.startDate,
       createdBy: body.actorId!,
       createdAt: Date.now(),
@@ -58,6 +110,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (!result) return NextResponse.json({ error: "Trip not found" }, { status: 404 });
   if (result === "forbidden")
     return NextResponse.json({ error: "Payer and split members must be trip attendees" }, { status: 403 });
+  if (result === "badshares")
+    return NextResponse.json({ error: "Shares/receipt must reconcile exactly to the amount" }, { status: 400 });
   if (result === "verify")
     return NextResponse.json({ error: VERIFY_MSG, code: "VERIFY_REQUIRED" }, { status: 403 });
   return NextResponse.json(result, { status: 201 });

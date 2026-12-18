@@ -221,3 +221,36 @@ export async function rawSet(key: string, value: string): Promise<void> {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, `${key.replace(/[^a-z0-9]+/gi, "_")}.json`), value, "utf8");
 }
+
+/** Atomic counter increment (rate limits). Redis INCR is atomic across
+ *  serverless instances — a GET-then-SET counter is race-bypassable
+ *  under parallel bursts, which is exactly the token-burn failure
+ *  mode. Sets a TTL on first increment so dated keys self-clean.
+ *  Throws on backend failure: callers must fail closed. */
+export async function rawIncr(key: string, ttlSeconds: number): Promise<number> {
+  if (useRedis) {
+    const res = await fetch(`${redisUrl}/`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${redisToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(["INCR", key]),
+    });
+    if (!res.ok) throw new Error(`Redis INCR failed: ${res.status}`);
+    const data = (await res.json()) as { result?: number; error?: string };
+    if (data.error || typeof data.result !== "number")
+      throw new Error(`Redis INCR failed: ${data.error ?? "unexpected result"}`);
+    if (data.result === 1) {
+      await fetch(`${redisUrl}/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${redisToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify(["EXPIRE", key, String(ttlSeconds)]),
+      }).catch(() => {});
+    }
+    return data.result;
+  }
+  // Local file fallback: serialized through the same chain as updateDB.
+  return serialize(async () => {
+    const cur = Number((await rawGet(key).catch(() => null)) ?? "0") || 0;
+    await rawSet(key, String(cur + 1));
+    return cur + 1;
+  });
+}

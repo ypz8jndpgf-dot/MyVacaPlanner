@@ -8,6 +8,7 @@ import VerifyEmail from "@/components/VerifyEmail";
 import SignOutButton from "@/components/SignOutButton";
 import LocationInput from "@/components/LocationInput";
 import SuggestInput, { type Suggestion } from "@/components/SuggestInput";
+import ReceiptSplit from "@/components/ReceiptSplit";
 import { LOCATION_PRESETS, TITLE_PRESETS, TOP_TITLE_PRESETS, presetCategoryForTitle } from "@/lib/schedule-presets";
 import { computeBalances, dateRange, formatDate, formatMoney, formatTime, organizerIds, settleUp, shareCentsFor } from "@/lib/logic";
 import { stay22PickLink, stay22SearchLink } from "@/lib/stay22";
@@ -3024,6 +3025,9 @@ function MoneyTab({
       {passActive && <FundCard trip={trip} me={me} orgIds={orgIds} nameOf={nameOf} mutate={mutate} />}
       {passActive && iAmOrg && me && <PassControlsCard trip={trip} me={me} orgIds={orgIds} mutate={mutate} />}
 
+      {/* Receipt snap-split */}
+      {me && <ReceiptSplit trip={trip} me={me} splitPool={splitPool} mutate={mutate} />}
+
       {/* Add expense */}
       {me ? (
         <form onSubmit={submit} className="card p-5">
@@ -3113,6 +3117,13 @@ function MoneyTab({
                       <div className="text-xs font-semibold text-ink-soft">
                         {nameOf(exp.paidBy)} paid · split {exp.splitAmong.length} ways
                       </div>
+                      {exp.receipt && (
+                        <div className="mt-1 text-xs font-semibold text-ink-soft">
+                          {exp.receipt.items.map((it) => it.name).join(" · ")}
+                          {exp.receipt.taxCents > 0 && ` · tax ${formatMoney(exp.receipt.taxCents)}`}
+                          {exp.receipt.tipCents > 0 && ` · tip ${formatMoney(exp.receipt.tipCents)}`}
+                        </div>
+                      )}
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       <span className="font-display text-base font-bold text-teal-dark">{formatMoney(exp.amountCents)}</span>

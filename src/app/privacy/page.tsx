@@ -71,6 +71,12 @@ export default function PrivacyPage() {
             data from us.
           </li>
           <li>
+            <strong>Receipt scanning</strong> — if you photograph a receipt in the Money tab, the
+            photo is sent to our AI vision provider (via fal / OpenRouter) only to read the items
+            off it. We do not store the photo; only the item names and amounts you confirm are
+            saved to your trip.
+          </li>
+          <li>
             <strong>Vercel and Upstash</strong> — host the site and store your trips.
           </li>
         </ul>

@@ -64,12 +64,31 @@ export interface SharePayment {
   txnRef?: string;
 }
 
+export interface ReceiptItem {
+  name: string;
+  amountCents: number;
+  assignedTo: string[]; // attendee ids sharing this item
+}
+
+export interface ReceiptDetail {
+  merchant?: string;
+  items: ReceiptItem[];
+  taxCents: number;
+  tipCents: number;
+}
+
 export interface Expense {
   id: string;
   description: string;
   amountCents: number;
   paidBy: string; // attendee id
-  splitAmong: string[]; // attendee ids, equal split
+  splitAmong: string[]; // attendee ids; equal split unless shares set
+  /** Unequal per-attendee shares in cents (receipt snap-split). When
+   *  present, sums exactly to amountCents and drives balances. */
+  shares?: Record<string, number>;
+  /** Itemized receipt breakdown when created via snap-split. The
+   *  receipt photo itself is never stored. */
+  receipt?: ReceiptDetail;
   date: string; // YYYY-MM-DD
   createdBy: string; // attendee id
   createdAt: number;

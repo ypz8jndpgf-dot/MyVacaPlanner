@@ -24,6 +24,7 @@ export function isOrganizerId(trip: Trip, attendeeId: string | undefined): boole
  *  (position-aware, matches how computeBalances splits). 0 if the
  *  attendee isn't part of the split. */
 export function shareCentsFor(expense: Expense, attendeeId: string): number {
+  if (expense.shares) return expense.shares[attendeeId] ?? 0;
   const idx = expense.splitAmong.indexOf(attendeeId);
   if (idx < 0) return 0;
   return splitCents(expense.amountCents, expense.splitAmong.length)[idx] ?? 0;
@@ -55,8 +56,12 @@ export function computeBalances(trip: Trip): Map<string, number> {
   for (const exp of trip.expenses) {
     if (exp.splitAmong.length === 0) continue;
     add(exp.paidBy, exp.amountCents);
-    const shares = splitCents(exp.amountCents, exp.splitAmong.length);
-    exp.splitAmong.forEach((id, i) => add(id, -shares[i]));
+    if (exp.shares) {
+      for (const [id, cents] of Object.entries(exp.shares)) add(id, -cents);
+    } else {
+      const shares = splitCents(exp.amountCents, exp.splitAmong.length);
+      exp.splitAmong.forEach((id, i) => add(id, -shares[i]));
+    }
   }
 
   for (const pay of trip.payments) {
