@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import GolfWaitlistForm from "@/components/GolfWaitlistForm";
 import { CheckIcon, CoinsIcon, StarIcon, UsersIcon } from "@/components/ui";
 
@@ -137,13 +138,13 @@ export default function GolfGamesPage() {
 
       <p className="mt-8 text-center text-sm font-semibold text-ink-soft">
         Planning the trip itself?{" "}
-        <a href="/golf-trips" className="font-bold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
+        <Link href="/golf-trips" className="font-bold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
           See the golf trip planner
-        </a>{" "}
+        </Link>{" "}
         or{" "}
-        <a href="/" className="font-bold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
+        <Link href="/" className="font-bold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
           start a free trip
-        </a>
+        </Link>
         .
       </p>
     </main>
