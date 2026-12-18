@@ -309,9 +309,20 @@ export interface Testimonial {
   reviewedAt?: number;
 }
 
+/** Golf side-games waitlist entry (Dec 18, 2026 demand test).
+ *  Email only — never published; aggregate counts only leave the API. */
+export interface GolfWaitlistEntry {
+  id: string;
+  email: string;
+  /** Where they came from, e.g. "fb-golf-trips", "homepage", "direct". */
+  source: string;
+  createdAt: number;
+}
+
 export interface DB {
   trips: Trip[];
   testimonials?: Testimonial[];
+  golfWaitlist?: GolfWaitlistEntry[];
   /** Geocode cache: query string -> coordinates (Nominatim results). */
   geo?: Record<string, { lat: number; lon: number }>;
   /** Activity-strip measurement: catalog activity id (or "browse:<city>"

@@ -28,6 +28,11 @@ export default function PrivacyPage() {
             Planner knows which trips are yours and where trip announcements go.
           </li>
           <li>
+            Your email address if you join a feature waitlist (for example, golf side-games) —
+            used only to tell you if that feature launches. No newsletter, no sharing, and you
+            can ask us to delete it any time.
+          </li>
+          <li>
             Basic pass-purchase records — which trip bought a pass, when, and the Stripe session
             reference.
           </li>

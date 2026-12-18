@@ -602,6 +602,27 @@ export default function HomePage() {
           </p>
         </section>
 
+        {/* Golf side-games waitlist (Dec 18, 2026 demand test) — honest
+            "not built yet" framing; $9.99/trip planned add-on. */}
+        <section className="card px-6 py-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-display text-xl font-extrabold tracking-tight text-teal-dark">
+              <StarIcon className="h-5 w-5 shrink-0 text-amber-dark" />
+              Golf side-games scorer
+            </h2>
+            <span className="font-display text-lg font-bold text-coral">
+              $9.99 <span className="text-xs font-extrabold text-ink-soft">planned · per trip</span>
+            </span>
+          </div>
+          <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink-soft">
+            Skins, Nassau, and Wolf scored live inside your trip, settled in the Money tab.
+            Not built yet — we&apos;ll build it if enough organizers want it.{" "}
+            <a href="/golf-games?src=homepage" className="font-bold text-teal-dark underline decoration-amber decoration-2 underline-offset-2">
+              Join the free waitlist
+            </a>
+          </p>
+        </section>
+
         {/* Approved testimonials only; renders nothing until the first
             real story is approved — never seeded. */}
         <TestimonialsSection />
@@ -612,6 +633,8 @@ export default function HomePage() {
           </p>
           <p className="mt-1.5 text-xs font-semibold text-ink-soft">
             <a href="/golf-trips" className="underline decoration-dotted underline-offset-2">Golf trips</a>
+            {" · "}
+            <a href="/golf-games" className="underline decoration-dotted underline-offset-2">Golf side-games</a>
             {" · "}
             <a href="/bachelorette-trips" className="underline decoration-dotted underline-offset-2">Bachelorette trips</a>
             {" · "}

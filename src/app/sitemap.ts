@@ -15,6 +15,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8,
     },
     {
+      url: "https://myvacaplanner.com/golf-games",
+      lastModified: new Date("2026-12-18"),
+      changeFrequency: "weekly",
+      priority: 0.7,
+    },
+    {
       url: "https://myvacaplanner.com/bachelorette-trips",
       lastModified: new Date("2026-12-01"),
       changeFrequency: "monthly",
