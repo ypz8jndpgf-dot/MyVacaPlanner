@@ -11,6 +11,7 @@ import SuggestInput, { type Suggestion } from "@/components/SuggestInput";
 import { LOCATION_PRESETS, TITLE_PRESETS, TOP_TITLE_PRESETS, presetCategoryForTitle } from "@/lib/schedule-presets";
 import { computeBalances, dateRange, formatDate, formatMoney, formatTime, organizerIds, settleUp, shareCentsFor } from "@/lib/logic";
 import { stay22PickLink, stay22SearchLink } from "@/lib/stay22";
+import { welcomePickupsLink } from "@/lib/travelpayouts";
 import {
   ArrowRightIcon,
   Avatar,
@@ -1775,6 +1776,43 @@ function Stay22Card({ trip }: { trip: Trip }) {
 }
 
 /**
+ * Welcome Pickups airport-transfer affiliate card (Travelpayouts
+ * campaign 627) below the Flights tab arrivals board. Upcoming trips
+ * with a location only — past trips don't need a ride.
+ */
+function WelcomePickupsCard({ trip }: { trip: Trip }) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!trip.location || trip.endDate < today) return null;
+  const disclosure = "Booking through these links may earn MyVacaPlanner a commission, at no extra cost to you.";
+  return (
+    <div className="mt-3">
+      <article className="card flex items-center gap-3 p-4">
+        <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-mist text-3xl">🚖</span>
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-[15px] font-bold leading-tight text-ink">
+            Need a ride from the airport?
+          </div>
+          <p className="mt-0.5 text-xs font-semibold leading-snug text-ink-soft">
+            Pre-book a Welcome Pickups transfer in {trip.location} — driver waiting when you land, fixed price.
+          </p>
+          <div className="mt-1.5">
+            <a
+              href={welcomePickupsLink()}
+              target="_blank"
+              rel="sponsored noopener noreferrer"
+              className="rounded-full bg-amber-soft px-2.5 py-1 text-[11px] font-extrabold text-amber-dark ring-1 ring-amber/40 transition hover:ring-amber"
+            >
+              Book an airport transfer ↗
+            </a>
+          </div>
+        </div>
+      </article>
+      <p className="mt-2.5 px-1 text-[11px] font-semibold text-ink-soft">{disclosure}</p>
+    </div>
+  );
+}
+
+/**
  * Organizer's pick (Stay22 incentives lever 2): the organizer pins one
  * hotel/house/area at the top of everyone's Stay tab. A recommendation,
  * not a booking — it renders whether or not a stay is saved, and only
@@ -2635,6 +2673,7 @@ function FlightsTab({
             ))}
           </div>
         )}
+        <WelcomePickupsCard trip={trip} />
       </div>
 
       {departures.length > 0 && (

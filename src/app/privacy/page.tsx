@@ -66,6 +66,11 @@ export default function PrivacyPage() {
             receives only the destination, not your trip data.
           </li>
           <li>
+            <strong>Travelpayouts / Welcome Pickups</strong> — airport-transfer booking links on
+            the Flights tab; clicking one takes you to Welcome Pickups, which receives no trip
+            data from us.
+          </li>
+          <li>
             <strong>Vercel and Upstash</strong> — host the site and store your trips.
           </li>
         </ul>
