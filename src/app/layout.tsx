@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://myvacaplanner.com"),
   title: "MyVacaPlanner — your trip, in one link",
   description:
-    "One shared space for your trip: invites & RSVP, flight arrivals, the group schedule, and expenses split and settled. No password, no app install — just the link and a quick email code.",
+    "One shared space for your trip: invites & RSVP, flight arrivals, the group schedule, and expenses split and settled — snap a receipt to split it item-by-item. No password, no app install — just the link and a quick email code.",
   keywords: [
     "group trip planner",
     "trip planner",

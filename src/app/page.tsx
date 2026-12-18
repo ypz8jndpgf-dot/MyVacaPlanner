@@ -232,7 +232,7 @@ export default function HomePage() {
             operatingSystem: "Web",
             offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
             description:
-              "Group trip planner in one shareable link: invites and RSVP, a shared schedule, flight arrivals, crew polls, local events, and expenses split and settled. No password or app install — just the link and a quick email code.",
+              "Group trip planner in one shareable link: invites and RSVP, a shared schedule, flight arrivals, crew polls, local events, and expenses split and settled — snap a receipt to split it item-by-item. No password or app install — just the link and a quick email code.",
           }),
         }}
       />
@@ -322,7 +322,7 @@ export default function HomePage() {
               <CalendarIcon className="h-4 w-4" /> Shared plan
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/25">
-              <CoinsIcon className="h-4 w-4" /> Easy splits
+              <CoinsIcon className="h-4 w-4" /> Receipt snap-split
             </span>
           </div>
             </div>
@@ -344,7 +344,7 @@ export default function HomePage() {
                   ref={(el) => {
                     if (el) el.muted = true;
                   }}
-                  aria-label="A quick tour of a MyVacaPlanner trip page: crew and RSVPs, the arrivals board, the shared plan, and easy splits"
+                  aria-label="A quick tour of a MyVacaPlanner trip page: crew and RSVPs, the arrivals board, the shared plan, and receipt snap-split"
                 />
               </div>
               <p className="mt-3 text-center text-xs font-bold text-teal-mist/80">
